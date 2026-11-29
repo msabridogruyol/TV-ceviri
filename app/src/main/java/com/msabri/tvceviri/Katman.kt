@@ -44,20 +44,14 @@ class Katman(private val context: Context, private val ekranYukseklik: Int) {
             gravity = Gravity.CENTER_HORIZONTAL
             visibility = View.GONE
         }
-        val tr = TextView(context).apply {
-            setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, yaziPx)
-            setBackgroundColor(Color.argb(200, 0, 0, 0))
-            setPadding(28, 10, 28, 12)
-            gravity = Gravity.CENTER
-            maxLines = 3
-            ellipsize = TextUtils.TruncateAt.END
-            setShadowLayer(4f, 0f, 2f, Color.BLACK)
-        }
+        val ekranGenislik = context.resources.displayMetrics.widthPixels
+        val tr = TextView(context).apply { Gorunum.uygula(this, ayar, ekranGenislik) }
         val en = TextView(context).apply {
             setTextColor(Color.rgb(255, 235, 130))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, yaziPx * 0.6f)
-            setBackgroundColor(Color.argb(160, 0, 0, 0))
+            setBackgroundColor(Color.argb((ayar.arkaOpaklik * 200 / 100).coerceIn(0, 255), 0, 0, 0))
+            setShadowLayer(4f, 0f, 2f, Color.BLACK)
+            maxWidth = ekranGenislik * ayar.seritGenislik / 100
             setPadding(20, 4, 20, 6)
             gravity = Gravity.CENTER
             maxLines = 2

@@ -37,6 +37,40 @@ class Ayarlar(context: Context) {
         get() = p.getInt("netlik", 0)
         set(v) = p.edit().putInt("netlik", v.mod(2)).apply()
 
+    /** Yazı rengi: Gorunum.RENKLER içindeki sıra */
+    var yaziRengi: Int
+        get() = p.getInt("yaziRengi", 0)
+        set(v) = p.edit().putInt("yaziRengi", v.mod(Gorunum.RENKLER.size)).apply()
+
+    /** Arka plan rengi: Gorunum.ARKA_RENKLER içindeki sıra */
+    var arkaRengi: Int
+        get() = p.getInt("arkaRengi", 0)
+        set(v) = p.edit().putInt("arkaRengi", v.mod(Gorunum.ARKA_RENKLER.size)).apply()
+
+    /** Arka plan opaklığı (%): 0 = tamamen saydam, 100 = tamamen dolu */
+    var arkaOpaklik: Int
+        get() = p.getInt("arkaOpaklik", 75)
+        set(v) = p.edit().putInt("arkaOpaklik", v.coerceIn(0, 100)).apply()
+
+    var kalinYazi: Boolean
+        get() = p.getBoolean("kalin", true)
+        set(v) = p.edit().putBoolean("kalin", v).apply()
+
+    /** Yazı etrafında koyu gölge/kenar: saydam arka planda okunurluğu artırır */
+    var golge: Boolean
+        get() = p.getBoolean("golge", true)
+        set(v) = p.edit().putBoolean("golge", v).apply()
+
+    /** Şeridin en fazla satır sayısı */
+    var maksSatir: Int
+        get() = p.getInt("maksSatir", 3)
+        set(v) = p.edit().putInt("maksSatir", v.coerceIn(1, 5)).apply()
+
+    /** Şerit genişliği (% ekran): yazı bu genişliğe sığmazsa alt satıra geçer */
+    var seritGenislik: Int
+        get() = p.getInt("seritGenislik", 80)
+        set(v) = p.edit().putInt("seritGenislik", v.coerceIn(40, 100)).apply()
+
     /** Daktilo gibi harf harf yazılan altyazıda, metin oturana kadar bekle. */
     var bekleOturmasini: Boolean
         get() = p.getBoolean("oturma", true)

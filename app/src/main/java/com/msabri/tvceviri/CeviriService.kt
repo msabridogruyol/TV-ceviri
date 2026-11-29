@@ -113,6 +113,7 @@ class CeviriService : Service() {
     private val onbellek = LruCache<String, String>(400)
 
     private var ekranKapaliAlici: BroadcastReceiver? = null
+    private var sonBolge = -1
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -146,6 +147,7 @@ class CeviriService : Service() {
         }
 
         ayar = Ayarlar(this)
+        sonBolge = ayar.bolgeUst * 1000 + ayar.bolgeAlt
         ekranOlcusu()
 
         try {
@@ -220,8 +222,13 @@ class CeviriService : Service() {
         if (!calisiyor) return
         try {
             katman?.yenile(ayar)
-            cerceveyiGoster(3000)
-            oncekiImza = null // yeni bölge: yeniden oku
+            // Yeşil çerçeveyi yalnızca okuma bölgesi değiştiyse göster (renk vb. değişiminde değil)
+            val bolge = ayar.bolgeUst * 1000 + ayar.bolgeAlt
+            if (bolge != sonBolge) {
+                sonBolge = bolge
+                cerceveyiGoster(3000)
+                oncekiImza = null // yeni bölge: yeniden oku
+            }
         } catch (t: Throwable) {
             Uygulama.hataKaydet(this, "Ayar uygulanamadı", t)
         }
