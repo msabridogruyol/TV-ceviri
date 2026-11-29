@@ -34,11 +34,51 @@ class PsnGirisActivity : Activity() {
         private const val GIZLI = "mvaiZkRsAsI1IBkY"
         private const val YONLENDIRME = "https://remoteplay.dl.playstation.net/remoteplay/redirect"
         private const val JETON_URL = "https://auth.api.sonyentertainmentnetwork.com/2.0/oauth/token"
-        private val GIRIS_URL = "https://auth.api.sonyentertainmentnetwork.com/2.0/oauth/authorize" +
+        val GIRIS_URL = "https://auth.api.sonyentertainmentnetwork.com/2.0/oauth/authorize" +
             "?service_entity=urn:service-entity:psn&response_type=code&client_id=$ISTEMCI" +
             "&redirect_uri=$YONLENDIRME&scope=psn:clientapp&request_locale=tr_TR&ui=pr" +
             "&service_logo=ps&layout_type=popup&smcid=remoteplay&prompt=always&PlatformPrivacyWs1=minimal&"
+
+        /** Sony'nin verdiği tek kullanımlık koddan Remote Play hesap kimliğini (Base64) alır. Ağ işlemi: ana iş parçacığında çağırmayın. */
+        fun kimlikAl(kod: String): String {
+            val yetki = "Basic " + Base64.encodeToString("$ISTEMCI:$GIZLI".toByteArray(), Base64.NO_WRAP)
+            val govde = "grant_type=authorization_code&code=" + URLEncoder.encode(kod.trim(), "UTF-8") +
+                "&redirect_uri=" + URLEncoder.encode(YONLENDIRME, "UTF-8") + "&"
+            val b1 = (URL(JETON_URL).openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                doOutput = true
+                connectTimeout = 15000; readTimeout = 15000
+                setRequestProperty("Authorization", yetki)
+                setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
+            }
+            b1.outputStream.use { it.write(govde.toByteArray()) }
+            if (b1.responseCode != 200) throw IllegalStateException("Kod kabul edilmedi (HTTP ${b1.responseCode}). Kodun süresi dolmuş olabilir, yeniden giriş yapın.")
+            val jeton = JSONObject(b1.inputStream.bufferedReader().readText()).getString("access_token")
+            val b2 = (URL(JETON_URL + "/" + URLEncoder.encode(jeton, "UTF-8")).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 15000; readTimeout = 15000
+                setRequestProperty("Authorization", yetki)
+            }
+            if (b2.responseCode != 200) throw IllegalStateException("Hesap bilgisi alınamadı (HTTP ${b2.responseCode})")
+            val kullanici = BigInteger(JSONObject(b2.inputStream.bufferedReader().readText()).getString("user_id"))
+            // 8 bayt little-endian -> Base64 (Remote Play'in beklediği biçim)
+            val bayt = ByteArray(8)
+            var v = kullanici
+            for (i in 0 until 8) {
+                bayt[i] = v.and(BigInteger.valueOf(0xff)).toInt().toByte()
+                v = v.shiftRight(8)
+            }
+            return Base64.encodeToString(bayt, Base64.NO_WRAP)
+        }
+
+        /** Kullanıcı kodun yerine tüm adresi yapıştırırsa da çalışsın. */
+        fun koduAyikla(girdi: String): String {
+            val t = girdi.trim()
+            val i = t.indexOf("code=")
+            if (i < 0) return t
+            return t.substring(i + 5).substringBefore('&').trim()
+        }
     }
+
 
     private lateinit var durum: TextView
     private var islendi = false
@@ -101,38 +141,7 @@ class PsnGirisActivity : Activity() {
 
     private fun hesapKimligiAl(kod: String) {
         try {
-            val yetki = "Basic " + Base64.encodeToString("$ISTEMCI:$GIZLI".toByteArray(), Base64.NO_WRAP)
-            // 1) Kodu erişim jetonuna çevir
-            val govde = "grant_type=authorization_code&code=" + URLEncoder.encode(kod, "UTF-8") +
-                "&redirect_uri=" + URLEncoder.encode(YONLENDIRME, "UTF-8") + "&"
-            val b1 = (URL(JETON_URL).openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"
-                doOutput = true
-                connectTimeout = 15000; readTimeout = 15000
-                setRequestProperty("Authorization", yetki)
-                setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
-            }
-            b1.outputStream.use { it.write(govde.toByteArray()) }
-            if (b1.responseCode != 200) throw IllegalStateException("Jeton alınamadı (HTTP ${b1.responseCode})")
-            val jeton = JSONObject(b1.inputStream.bufferedReader().readText()).getString("access_token")
-
-            // 2) Jetondan kullanıcı kimliğini al
-            val b2 = (URL(JETON_URL + "/" + URLEncoder.encode(jeton, "UTF-8")).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 15000; readTimeout = 15000
-                setRequestProperty("Authorization", yetki)
-            }
-            if (b2.responseCode != 200) throw IllegalStateException("Hesap bilgisi alınamadı (HTTP ${b2.responseCode})")
-            val bilgi = JSONObject(b2.inputStream.bufferedReader().readText())
-            val kullanici = BigInteger(bilgi.getString("user_id"))
-
-            // 3) 8 bayt little-endian -> Base64 (Remote Play'in beklediği biçim)
-            val bayt = ByteArray(8)
-            var v = kullanici
-            for (i in 0 until 8) {
-                bayt[i] = v.and(BigInteger.valueOf(0xff)).toInt().toByte()
-                v = v.shiftRight(8)
-            }
-            val b64 = Base64.encodeToString(bayt, Base64.NO_WRAP)
+            val b64 = kimlikAl(kod)
             Ps5Kayit(this).hesapId = b64
             ana.post {
                 durum.text = "Hesap kimliği alındı ✓  ($b64)"

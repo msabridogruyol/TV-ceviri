@@ -96,10 +96,43 @@ class Ps5Activity : Activity() {
             13f, 500, Tasarim.SOLUK).apply { setPadding(0, 0, 0, t.dp(8)) })
         hesapDurum = t.yazi("", 14f, 600, android.graphics.Color.WHITE).apply { setPadding(0, 0, 0, t.dp(8)) }
         k2.addView(hesapDurum)
-        k2.addView(t.dugme("PSN ile giriş yap (Sony sayfası)", true) {
+        // Yöntem A: telefonda giriş (QR kod) — TV tarayıcısı Sony sayfasını açamazsa en güvenilir yol
+        k2.addView(t.yazi("Yöntem A (önerilen): iPhone kamerasıyla QR kodu okutun, açılan Sony sayfasında giriş yapın. " +
+            "Giriş bitince sayfa 'redirect' yazar: adres çubuğuna dokunun, en sondaki 'code=' kısmından sonraki kodu aşağıya yazın.",
+            13f, 600, android.graphics.Color.WHITE).apply { setPadding(0, 0, 0, t.dp(8)) })
+        val qr = qrKod(PsnGirisActivity.GIRIS_URL, t.dp(220))
+        if (qr != null) {
+            k2.addView(android.widget.ImageView(this).apply {
+                setImageBitmap(qr)
+                setBackgroundColor(android.graphics.Color.WHITE)
+                setPadding(t.dp(8), t.dp(8), t.dp(8), t.dp(8))
+            }, LinearLayout.LayoutParams(t.dp(236), t.dp(236)).apply { bottomMargin = t.dp(10) })
+        }
+        val kodGirdi = t.girdi("Sony kodu (code= sonrası) ya da adresin tamamı")
+        k2.addView(kodGirdi)
+        k2.addView(t.dugme("Kodu kullan ve kimliği al", true) {
+            val kod = PsnGirisActivity.koduAyikla(kodGirdi.text.toString())
+            if (kod.length < 4) { hesapDurum.text = "Kod çok kısa görünüyor, kontrol edin."; return@dugme }
+            hesapDurum.text = "Kimlik alınıyor…"
+            hesapDurum.setTextColor(android.graphics.Color.WHITE)
+            Thread {
+                try {
+                    val b64 = PsnGirisActivity.kimlikAl(kod)
+                    kayit.hesapId = b64
+                    ana.post { hesapYaz(); kodGirdi.setText("") }
+                } catch (e: Throwable) {
+                    ana.post {
+                        hesapDurum.text = "Alınamadı: ${e.message}"
+                        hesapDurum.setTextColor(Tasarim.KIRMIZI)
+                    }
+                }
+            }.start()
+        })
+        // Yöntem B: TV'de giriş
+        k2.addView(t.dugme("Yöntem B: TV'de Sony girişi", false) {
             startActivity(Intent(this, PsnGirisActivity::class.java))
         })
-        k2.addView(t.yazi("ya da kimliği elle yazın (12 karakter, örnek: AbCdEfGh1234=):", 12f, 500, Tasarim.SOLUK)
+        k2.addView(t.yazi("Yöntem C: kimliği elle yazın (12 karakter, genelde '=' ile biter; telefonda psn.flipscreen.games ile bulunabilir):", 12f, 500, Tasarim.SOLUK)
             .apply { setPadding(0, t.dp(6), 0, t.dp(6)) })
         hesapGirdi = t.girdi("Hesap kimliği (Base64)")
         k2.addView(hesapGirdi)
@@ -304,6 +337,18 @@ class Ps5Activity : Activity() {
             kayit.gunlukEkle("Eşleştirme hatası: ${t.message}")
             gunlukYaz()
         }
+    }
+
+    private fun qrKod(metin: String, boyut: Int): android.graphics.Bitmap? = try {
+        val m = com.google.zxing.qrcode.QRCodeWriter()
+            .encode(metin, com.google.zxing.BarcodeFormat.QR_CODE, boyut, boyut,
+                mapOf(com.google.zxing.EncodeHintType.MARGIN to 1))
+        val px = IntArray(m.width * m.height)
+        for (y in 0 until m.height) for (x in 0 until m.width)
+            px[y * m.width + x] = if (m.get(x, y)) android.graphics.Color.BLACK else android.graphics.Color.WHITE
+        android.graphics.Bitmap.createBitmap(px, m.width, m.height, android.graphics.Bitmap.Config.ARGB_8888)
+    } catch (e: Throwable) {
+        null
     }
 
     private fun ipGecerli(ip: String): Boolean {

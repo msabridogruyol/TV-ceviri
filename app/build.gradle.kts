@@ -108,4 +108,6 @@ dependencies {
     implementation("com.google.mlkit:language-id:17.0.6")
     // Remote Play yerel kütüphanesinin ses bağımlılığı (ses çalınmaz ama bağlantı için gerekli)
     implementation("com.google.oboe:oboe:1.10.0")
+    // PSN girişini telefondan yapmak için QR kod
+    implementation("com.google.zxing:core:3.5.3")
 }
