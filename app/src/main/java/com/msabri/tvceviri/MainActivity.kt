@@ -22,10 +22,18 @@ import android.widget.TextView
 /** Kumandayla kullanılan ana ekran: başlat/durdur ve ayarlar. ◀ ▶ tuşlarıyla değer değişir. */
 class MainActivity : Activity() {
 
+    companion object {
+        /** Kumanda kısayolu, çeviri kapalıyken uygulamayı açıp doğrudan başlatmak için kullanır */
+        const val EK_OTOMATIK_BASLAT = "otomatik_baslat"
+    }
+
     private val IZIN_KODU = 42
     private lateinit var ayar: Ayarlar
     private lateinit var durum: TextView
     private var hataYazisi: TextView? = null
+    private var kisayolDurum: TextView? = null
+    private var tusButonu: Button? = null
+    private var tusOgreniliyor = false
     private val ayarSatirlari = mutableListOf<Pair<Button, () -> String>>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -55,6 +63,28 @@ class MainActivity : Activity() {
             startService(Intent(this, CeviriService::class.java).setAction(CeviriService.EYLEM_DURDUR))
             durum.postDelayed({ durumYaz() }, 400)
         })
+
+        // ---------------- Kumanda kısayolu
+        baslik(kok, "Kumanda kısayolu")
+        kisayolDurum = TextView(this).apply {
+            textSize = 16f
+            setTextColor(Color.rgb(176, 190, 210))
+            setPadding(0, 0, 0, 10)
+        }
+        kok.addView(kisayolDurum)
+        kok.addView(buton("⚙  Kısayolu etkinleştir (Erişilebilirlik ayarlarını açar)") {
+            try {
+                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            } catch (e: Exception) {
+                durum.text = "Ayarlar açılamadı. Ayarlar → Sistem → Erişilebilirlik → TV Çeviri kumanda kısayolu → Açık"
+            }
+        })
+        tusButonu = buton("") {
+            tusOgreniliyor = true
+            tusButonu?.text = "▶  Şimdi kumandada kullanmak istediğiniz tuşa basın…  (iptal: Geri)"
+        }
+        kok.addView(tusButonu)
+        kisayolYaz()
 
         // ---------------- Görünüm (canlı önizlemeli)
         baslik(kok, "Altyazı görünümü  (seçip ◀ ▶ ile değiştirin, önizleme anında güncellenir)")
@@ -131,7 +161,8 @@ class MainActivity : Activity() {
         })
 
         val ayarEkrani = ScrollView(this).apply { addView(kok) }
-        if (savedInstanceState == null) {
+        val otomatik = intent?.getBooleanExtra(EK_OTOMATIK_BASLAT, false) == true
+        if (savedInstanceState == null && !otomatik) {
             // Açılış ekranı: 2 sn ya da herhangi bir tuşa basılınca ayarlara geç
             val acilis = acilisEkrani()
             setContentView(acilis)
@@ -150,6 +181,7 @@ class MainActivity : Activity() {
         } else {
             setContentView(ayarEkrani)
             baslat.requestFocus()
+            if (otomatik) baslat.post { baslat() }
         }
 
         if (Build.VERSION.SDK_INT >= 33) {
@@ -162,10 +194,57 @@ class MainActivity : Activity() {
         durumYaz()
     }
 
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        if (intent?.getBooleanExtra(EK_OTOMATIK_BASLAT, false) == true && !CeviriService.calisiyor) {
+            durum.post { baslat() }
+        }
+    }
+
+    /** "Tuşu öğret": bir sonraki tuşu kısayol olarak kaydet. */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (!tusOgreniliyor) return super.dispatchKeyEvent(event)
+        val kod = event.keyCode
+        val yasak = kod == KeyEvent.KEYCODE_DPAD_UP || kod == KeyEvent.KEYCODE_DPAD_DOWN ||
+            kod == KeyEvent.KEYCODE_DPAD_LEFT || kod == KeyEvent.KEYCODE_DPAD_RIGHT ||
+            kod == KeyEvent.KEYCODE_DPAD_CENTER || kod == KeyEvent.KEYCODE_ENTER ||
+            kod == KeyEvent.KEYCODE_HOME || kod == KeyEvent.KEYCODE_POWER ||
+            kod == KeyEvent.KEYCODE_VOLUME_UP || kod == KeyEvent.KEYCODE_VOLUME_DOWN
+        if (event.action == KeyEvent.ACTION_UP) {
+            if (kod == KeyEvent.KEYCODE_BACK) {
+                tusOgreniliyor = false
+            } else if (yasak) {
+                tusButonu?.text = "▶  Bu tuş kullanılamaz (yön/OK/ses). Başka bir tuşa basın…  (iptal: Geri)"
+                return true
+            } else {
+                ayar.kisayolTus = kod
+                tusOgreniliyor = false
+            }
+            kisayolYaz()
+        }
+        return true
+    }
+
+    private fun kisayolYaz() {
+        val etkin = KisayolService.etkinMi(this)
+        kisayolDurum?.text = if (etkin)
+            "Etkin ✓  Herhangi bir uygulamada ${KisayolService.tusAdi(ayar.kisayolTus)}'a basınca çeviri açılır/kapanır."
+        else
+            "Kapalı ✗  Etkinleştirmek için alttaki düğme → 'TV Çeviri kumanda kısayolu' → Açık."
+        tusButonu?.text = "⌨  Kısayol tuşu: ${KisayolService.tusAdi(ayar.kisayolTus)}  (değiştirmek için OK)"
+    }
+
     private fun durumYaz() {
+        kisayolYaz()
         val katmanIzni = Settings.canDrawOverlays(this)
         durum.text = buildString {
-            append(if (CeviriService.calisiyor) "Durum: ÇALIŞIYOR" else "Durum: durduruldu")
+            append(
+                when {
+                    CeviriService.calisiyor && CeviriService.duraklatildi -> "Durum: DURAKLATILDI (kısayol tuşuyla açın)"
+                    CeviriService.calisiyor -> "Durum: ÇALIŞIYOR"
+                    else -> "Durum: durduruldu"
+                }
+            )
             append("   •   Ekran üstünde gösterme izni: ")
             append(if (katmanIzni) "var ✓" else "YOK ✗")
         }

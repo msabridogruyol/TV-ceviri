@@ -51,4 +51,6 @@ dependencies {
     implementation("com.google.mlkit:text-recognition:16.0.1")
     // Cihaz üzerinde ücretsiz çeviri (İngilizce -> Türkçe paketi ilk açılışta indirilir)
     implementation("com.google.mlkit:translate:17.0.3")
+    // Cihaz üzerinde dil tanıma: yalnızca İngilizce metni çevirmek için (Türkçe menüler atlanır)
+    implementation("com.google.mlkit:language-id:17.0.6")
 }

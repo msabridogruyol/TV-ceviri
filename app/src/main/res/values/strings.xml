@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">TV Çeviri</string>
+    <string name="kisayol_adi">TV Çeviri kumanda kısayolu</string>
+    <string name="kisayol_aciklama">Seçtiğiniz kumanda tuşuyla (varsayılan: kırmızı tuş) Türkçe çeviriyi her uygulamada açıp kapatır. Yalnızca o tuşu dinler; ekran içeriğini okumaz, hiçbir bilgi göndermez.</string>
 </resources>

@@ -71,6 +71,11 @@ class Ayarlar(context: Context) {
         get() = p.getInt("seritGenislik", 80)
         set(v) = p.edit().putInt("seritGenislik", v.coerceIn(40, 100)).apply()
 
+    /** Çeviriyi aç/kapa yapan kumanda tuşu (varsayılan: kırmızı tuş) */
+    var kisayolTus: Int
+        get() = p.getInt("kisayolTus", android.view.KeyEvent.KEYCODE_PROG_RED)
+        set(v) = p.edit().putInt("kisayolTus", v).apply()
+
     /** Daktilo gibi harf harf yazılan altyazıda, metin oturana kadar bekle. */
     var bekleOturmasini: Boolean
         get() = p.getBoolean("oturma", true)

@@ -31,6 +31,8 @@ import android.util.DisplayMetrics
 import android.util.LruCache
 import android.view.WindowManager
 import com.google.mlkit.common.model.DownloadConditions
+import com.google.mlkit.nl.languageid.LanguageIdentification
+import com.google.mlkit.nl.languageid.LanguageIdentifier
 import com.google.mlkit.nl.translate.TranslateLanguage
 import com.google.mlkit.nl.translate.Translation
 import com.google.mlkit.nl.translate.Translator
@@ -58,6 +60,7 @@ class CeviriService : Service() {
     companion object {
         const val EYLEM_DURDUR = "durdur"
         const val EYLEM_AYAR_YENILE = "ayar_yenile"
+        const val EYLEM_ACKAPA = "ac_kapa"
         const val EK_KOD = "kod"
         const val EK_VERI = "veri"
         private const val KANAL = "ceviri"
@@ -66,6 +69,10 @@ class CeviriService : Service() {
         private const val KARE_BEKLEME_MS = 2000L  // isteğe bağlı yakalama çalışmazsa sürekli moda geç
         private const val MAKS_METIN = 400
         @Volatile var calisiyor = false
+        /** Kumanda kısayoluyla geçici olarak kapatıldı (hizmet açık, okuma durdu) */
+        @Volatile var duraklatildi = false
+        /** Önbellekte "bu metin İngilizce değil, çevirme" işareti */
+        private const val ATLA = "\u0000"
     }
 
     private val ana = Handler(Looper.getMainLooper())
@@ -80,6 +87,7 @@ class CeviriService : Service() {
 
     private var tanima: TextRecognizer? = null
     private var cevirmen: Translator? = null
+    private var dilTanima: LanguageIdentifier? = null
     @Volatile private var modelHazir = false
 
     private var ekranG = 0
@@ -123,6 +131,7 @@ class CeviriService : Service() {
         when (intent?.action) {
             EYLEM_DURDUR -> { stopSelf(); return START_NOT_STICKY }
             EYLEM_AYAR_YENILE -> { ayarlariUygula(); return START_NOT_STICKY }
+            EYLEM_ACKAPA -> { acKapa(); return START_NOT_STICKY }
         }
         if (calisiyor) return START_NOT_STICKY
 
@@ -146,6 +155,7 @@ class CeviriService : Service() {
             stopSelf(); return START_NOT_STICKY
         }
 
+        duraklatildi = false
         ayar = Ayarlar(this)
         sonBolge = ayar.bolgeUst * 1000 + ayar.bolgeAlt
         ekranOlcusu()
@@ -249,6 +259,7 @@ class CeviriService : Service() {
 
     private fun motorlariHazirla() {
         tanima = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+        dilTanima = runCatching { LanguageIdentification.getClient() }.getOrNull()
         cevirmen = Translation.getClient(
             TranslatorOptions.Builder()
                 .setSourceLanguage(TranslateLanguage.ENGLISH)
@@ -327,7 +338,7 @@ class CeviriService : Service() {
                     sanalEkran?.surface = okuyucu?.surface
                     kareBekleniyor = false
                 }
-                if (!mesgul && !kareBekleniyor && modelHazir && simdi > cerceveBitis) {
+                if (!duraklatildi && !mesgul && !kareBekleniyor && modelHazir && simdi > cerceveBitis) {
                     kareBekleniyor = true
                     kareIstemeZamani = simdi
                     if (!surekliMod) sanalEkran?.surface = okuyucu?.surface
@@ -511,17 +522,43 @@ class CeviriService : Service() {
     }
 
     private fun cevir(metin: String, normal: String) {
-        onbellek.get(normal)?.let { katman?.goster(it, metin); return }
+        onbellek.get(normal)?.let {
+            if (it == ATLA) katman?.gizle() else katman?.goster(it, metin)
+            return
+        }
+        // Türkçeye özgü harf varsa (ğ, ı, ş, İ) zaten Türkçedir: dokunma
+        if (turkceGibi(metin)) { onbellek.put(normal, ATLA); katman?.gizle(); return }
         val c = cevirmen ?: return
         if (ceviriSuruyor) { bekleyenMetin = metin; return } // sadece en yenisi bekler
         ceviriSuruyor = true
+        val dt = dilTanima
+        if (dt == null) { ceviriYap(c, metin, normal); return }
+        try {
+            dt.identifyLanguage(metin)
+                .addOnSuccessListener { dil ->
+                    // "und" = emin değil (kısa menü yazıları); Türkçe harf yoksa İngilizce say
+                    if (dil == "en" || dil == "und") {
+                        ceviriYap(c, metin, normal)
+                    } else {
+                        onbellek.put(normal, ATLA)
+                        if (normal == sonNormal) katman?.gizle()
+                        ceviriBitti()
+                    }
+                }
+                .addOnFailureListener { ceviriYap(c, metin, normal) }
+        } catch (t: Throwable) {
+            ceviriYap(c, metin, normal)
+        }
+    }
+
+    private fun ceviriYap(c: Translator, metin: String, normal: String) {
         try {
             c.translate(cumleDuzenle(metin))
                 .addOnSuccessListener { tr ->
                     val sonuc = tr.trim()
                     if (sonuc.isNotEmpty()) {
                         onbellek.put(normal, sonuc)
-                        if (normal == sonNormal && calisiyor) katman?.goster(sonuc, metin)
+                        if (normal == sonNormal && calisiyor && !duraklatildi) katman?.goster(sonuc, metin)
                     }
                 }
                 .addOnFailureListener { e ->
@@ -530,18 +567,31 @@ class CeviriService : Service() {
                         Uygulama.hataKaydet(this, "Çeviri hatası", e)
                     }
                 }
-                .addOnCompleteListener {
-                    ceviriSuruyor = false
-                    val sira = bekleyenMetin
-                    bekleyenMetin = null
-                    if (sira != null && calisiyor) {
-                        val n = sadelestir(temizle(listOf(sira)))
-                        if (n == sonNormal) cevir(sira, n)
-                    }
-                }
+                .addOnCompleteListener { ceviriBitti() }
         } catch (t: Throwable) {
-            ceviriSuruyor = false
+            ceviriBitti()
         }
+    }
+
+    private fun ceviriBitti() {
+        ceviriSuruyor = false
+        val sira = bekleyenMetin
+        bekleyenMetin = null
+        if (sira != null && calisiyor) {
+            val n = sadelestir(temizle(listOf(sira)))
+            if (n == sonNormal) cevir(sira, n)
+        }
+    }
+
+    private fun turkceGibi(s: String): Boolean = s.any { it in "ğışĞİŞ" }
+
+    /** Kumanda kısayolu: okumayı durdur / devam ettir. */
+    private fun acKapa() {
+        if (!calisiyor) return
+        duraklatildi = !duraklatildi
+        sonNormal = ""; adayNormal = null; adayMetin = null; oncekiImza = null; bekleyenMetin = null
+        katman?.bilgi(if (duraklatildi) "Çeviri KAPALI  (açmak için aynı tuşa basın)" else "Çeviri AÇIK ✓")
+        ana.postDelayed({ if (sonNormal.isEmpty()) katman?.gizle() }, 1500)
     }
 
     // ------------------------------------------------------------------ Metin yardımcıları
@@ -610,6 +660,9 @@ class CeviriService : Service() {
         runCatching { projeksiyon?.stop() }
         runCatching { tanima?.close() }
         runCatching { cevirmen?.close() }
+        runCatching { dilTanima?.close() }
+        dilTanima = null
+        duraklatildi = false
         cevirmen = null; tanima = null
         runCatching { katman?.kaldir() }
         katman = null
