@@ -63,6 +63,7 @@ class MainActivity : Activity() {
     private var kisayolDurum: TextView? = null
     private var tusDeger: TextView? = null
     private var tusOgreniliyor = false
+    private var geminiDurum: TextView? = null
     /** Hangi tuş öğretiliyor: 1 = kırmızı (altyazı), 2 = yeşil (sayfa) */
     private var ogrenilenTus = 1
     private var menuTusDeger: TextView? = null
@@ -136,6 +137,15 @@ class MainActivity : Activity() {
         }) {
             ps5.kaynak += it
             durumYaz()
+        }
+        ayarSatiri(durumKart, "Oyun", { OyunProfili.bul(ayar.oyunId).ad }) { yon ->
+            val liste = OyunProfili.HEPSI
+            val i = liste.indexOfFirst { it.id == ayar.oyunId }.coerceAtLeast(0)
+            val yeni = liste[(i + yon).mod(liste.size)]
+            ayar.oyunId = yeni.id
+            // Oyunun altyazı bölgesini uygula (önce alt sınır, sonra üst: sınır kontrolleri takılmasın)
+            ayar.bolgeAlt = 100; ayar.bolgeUst = yeni.bolgeUst; ayar.bolgeAlt = yeni.bolgeAlt
+            ayarDegerleri.forEach { (tv, m) -> tv.text = "‹  ${m()}  ›" }
         }
         val ps5Satir = eylemSatiri("PS5 bağlantısı", "Kur  ›") {
             startActivity(Intent(this, Ps5Activity::class.java))
@@ -215,6 +225,57 @@ class MainActivity : Activity() {
             setPadding(dp(4), 0, 0, dp(10))
         })
 
+        val yzKart = kart("Yapay zekâ çevirisi (Gemini) — en iyi kalite")
+        geminiDurum = yazi("", 13f, 600, YAZI).apply { setPadding(dp(4), 0, 0, dp(8)) }
+        yzKart.addView(geminiDurum)
+        ayarSatiri(yzKart, "Yapay zekâ çevirisi", { if (ayar.geminiAcik) "Açık" else "Kapalı" }) {
+            ayar.geminiAcik = !ayar.geminiAcik
+            geminiYaz()
+        }
+        val yzSatir = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        qrKod("https://aistudio.google.com/apikey", dp(150))?.let { qr ->
+            yzSatir.addView(ImageView(this).apply {
+                setImageBitmap(qr); setBackgroundColor(Color.WHITE); setPadding(dp(6), dp(6), dp(6), dp(6))
+            }, LinearLayout.LayoutParams(dp(162), dp(162)).apply { rightMargin = dp(14) })
+        }
+        yzSatir.addView(yazi(
+            "1. QR'ı telefonla okutun, Google hesabınızla girin, \"Create API key\" deyin (ücretsiz).\n" +
+                "2. Anahtarı aşağıdaki kutuya yazın. İpucu: iPhone'daki Google TV uygulamasının klavyesiyle yapıştırabilirsiniz.\n" +
+                "Anahtar yoksa ya da kota dolarsa uygulama Google Çeviri ile devam eder.",
+            12f, 500, SOLUK
+        ), LinearLayout.LayoutParams(0, -2, 1f))
+        yzKart.addView(yzSatir)
+        val anahtarGirdi = android.widget.EditText(this).apply {
+            hint = "Gemini API anahtarı (AIza… ile başlar)"
+            setHintTextColor(Color.argb(120, 255, 255, 255))
+            setTextColor(Color.WHITE)
+            textSize = 15f
+            isSingleLine = true
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            setText(ayar.geminiAnahtar)
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            background = odakArkaPlan(dp(12).toFloat(), Color.argb(40, 255, 255, 255))
+        }
+        yzKart.addView(anahtarGirdi, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10); bottomMargin = dp(6) })
+        yzKart.addView(eylemSatiri("Anahtarı kaydet ve dene", "›") {
+            ayar.geminiAnahtar = anahtarGirdi.text.toString()
+            if (ayar.geminiAnahtar.isEmpty()) { geminiYaz(); return@eylemSatiri }
+            geminiDurum?.text = "Deneniyor…"
+            geminiDurum?.setTextColor(YAZI)
+            GeminiCeviri.cevir(ayar.geminiAnahtar, OyunProfili.bul(ayar.oyunId), emptyList(),
+                listOf("Hey homie, you good? Let's get out of here.")) { sonuc ->
+                if (sonuc != null) {
+                    geminiDurum?.text = "Çalışıyor ✓  Örnek: \"${sonuc[0]}\""
+                    geminiDurum?.setTextColor(YESIL)
+                } else {
+                    geminiDurum?.text = "Olmadı: ${GeminiCeviri.sonHata ?: "bilinmeyen hata"}"
+                    geminiDurum?.setTextColor(KIRMIZI)
+                }
+            }
+        })
+        sag.addView(yzKart)
+        geminiYaz()
+
         val gKart = kart("Altyazı görünümü")
         ayarSatiri(gKart, "Yazı boyutu", { "${ayar.yaziBoyutu}" }) { ayar.yaziBoyutu += it * 2 }
         ayarSatiri(gKart, "Yazı rengi", { Gorunum.renkAdi(ayar) }) { ayar.yaziRengi += it }
@@ -284,6 +345,27 @@ class MainActivity : Activity() {
     private fun zemin(): Drawable = GradientDrawable(
         GradientDrawable.Orientation.TL_BR, intArrayOf(ZEMIN1, Color.rgb(30, 27, 75), ZEMIN2)
     )
+
+    private fun geminiYaz() {
+        val d = geminiDurum ?: return
+        when {
+            ayar.geminiAnahtar.isEmpty() -> { d.text = "Anahtar girilmedi • Şu an Google Çeviri kullanılıyor"; d.setTextColor(SOLUK) }
+            !ayar.geminiAcik -> { d.text = "Kapalı • Google Çeviri kullanılıyor"; d.setTextColor(SOLUK) }
+            else -> { d.text = "Açık ✓  Altyazılar önce hızlıca, ardından yapay zekâyla daha doğal çevrilir"; d.setTextColor(YESIL) }
+        }
+    }
+
+    private fun qrKod(metin: String, boyut: Int): android.graphics.Bitmap? = try {
+        val m = com.google.zxing.qrcode.QRCodeWriter()
+            .encode(metin, com.google.zxing.BarcodeFormat.QR_CODE, boyut, boyut,
+                mapOf(com.google.zxing.EncodeHintType.MARGIN to 1))
+        val px = IntArray(m.width * m.height)
+        for (y in 0 until m.height) for (x in 0 until m.width)
+            px[y * m.width + x] = if (m.get(x, y)) Color.BLACK else Color.WHITE
+        android.graphics.Bitmap.createBitmap(px, m.width, m.height, android.graphics.Bitmap.Config.ARGB_8888)
+    } catch (e: Throwable) {
+        null
+    }
 
     /** Renkli nokta + tuş adı + açıklama satırı */
     private fun tusAciklama(renk: Int, ad: String, aciklama: String): View =

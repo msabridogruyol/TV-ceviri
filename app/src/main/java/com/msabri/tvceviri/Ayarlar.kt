@@ -91,6 +91,20 @@ class Ayarlar(context: Context) {
         get() = p.getInt("ps5Kalite", 0)
         set(v) = p.edit().putInt("ps5Kalite", v.mod(2)).apply()
 
+    /** Seçili oyun profili (OyunProfili.id) */
+    var oyunId: String
+        get() = p.getString("oyunId", "genel") ?: "genel"
+        set(v) = p.edit().putString("oyunId", v).apply()
+
+    /** Kullanıcının kendi Gemini API anahtarı (boşsa yapay zekâ çevirisi kapalı) */
+    var geminiAnahtar: String
+        get() = p.getString("geminiAnahtar", "") ?: ""
+        set(v) = p.edit().putString("geminiAnahtar", v.trim()).apply()
+
+    var geminiAcik: Boolean
+        get() = p.getBoolean("geminiAcik", true)
+        set(v) = p.edit().putBoolean("geminiAcik", v).apply()
+
     /** Daktilo gibi harf harf yazılan altyazıda, metin oturana kadar bekle. */
     var bekleOturmasini: Boolean
         get() = p.getBoolean("oturma2", false)

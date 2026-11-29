@@ -136,6 +136,9 @@ class CeviriService : Service() {
     private var sayfaKatman: MenuKatman? = null
     private var ceviriNesli = 0
     private var gosterimZamani = 0L
+    /** Yapay zekâ çevirisine bağlam olarak verilen son İngilizce altyazılar */
+    private val gecmis = ArrayDeque<String>()
+    private val geminiOnbellek = LruCache<String, List<String>>(300)
     private var gosterilenUzunluk = 0
     private var yerinde: YerindeKatman? = null
     @Volatile private var sonSeritUst = 0
@@ -733,14 +736,44 @@ class CeviriService : Service() {
         gruplar.forEachIndexed { gi, g -> g.metin.split("\n").map { it.trim() }.filter { it.isNotEmpty() }.forEach { parcalar.add(gi to it) } }
         if (parcalar.isEmpty()) return
         val nesil = ++ceviriNesli
+        // Daha önce yapay zekâyla çevrilmişse doğrudan onu göster
+        geminiOnbellek.get(normal)?.let { hazir ->
+            if (hazir.size == parcalar.size) { goster(gruplar, parcalar, Array<String?>(hazir.size) { hazir[it] }, normal); return }
+        }
+        // Bağlam geçmişi (sonuncusu şu anki altyazı)
+        val ingilizce = parcalar.joinToString(" ") { it.second }
+        if (gecmis.lastOrNull() != ingilizce) { gecmis.addLast(ingilizce); while (gecmis.size > 5) gecmis.removeFirst() }
         val sonuclar = arrayOfNulls<String>(parcalar.size)
         var biten = 0
         parcalar.forEachIndexed { i, (_, parca) ->
             tekCevir(parca) { tr ->
                 sonuclar[i] = tr
                 biten++
-                if (biten == parcalar.size && nesil == ceviriNesli && calisiyor) goster(gruplar, parcalar, sonuclar, normal)
+                if (biten == parcalar.size && nesil == ceviriNesli && calisiyor) {
+                    // Önce hızlı çeviri hemen görünür, ardından yapay zekâ çevirisi gelince yerini alır
+                    goster(gruplar, parcalar, sonuclar, normal)
+                    yapayZekaylaIyilestir(gruplar, parcalar, sonuclar, normal, nesil)
+                }
             }
+        }
+    }
+
+    private fun yapayZekaylaIyilestir(
+        gruplar: List<Grup>, parcalar: List<Pair<Int, String>>, hizli: Array<String?>, normal: String, nesil: Int
+    ) {
+        val anahtar = ayar.geminiAnahtar
+        if (!ayar.geminiAcik || anahtar.isEmpty() || !GeminiCeviri.kullanilabilir) return
+        // Hepsi Türkçe/atlanmışsa ya da tamamı sözlükten geldiyse gerek yok
+        val cevrilecekler = parcalar.indices.filter { hizli[it] != null }
+        if (cevrilecekler.isEmpty()) return
+        val satirlar = cevrilecekler.map { parcalar[it].second }
+        val baglam = gecmis.toList().dropLast(1)
+        GeminiCeviri.cevir(anahtar, OyunProfili.bul(ayar.oyunId), baglam, satirlar) { sonuc ->
+            if (sonuc == null || !calisiyor) return@cevir
+            val yeni = hizli.copyOf()
+            cevrilecekler.forEachIndexed { k, i -> yeni[i] = sonuc[k] }
+            if (yeni.all { it != null }) geminiOnbellek.put(normal, yeni.map { it!! })
+            if (nesil == ceviriNesli && normal == sonNormal) goster(gruplar, parcalar, yeni, normal)
         }
     }
 
@@ -774,6 +807,7 @@ class CeviriService : Service() {
      * Sıra: oyun sözlüğü → önbellek → Türkçe harf kontrolü → dil tanıma → çeviri.
      */
     private fun tekCevir(parca: String, sonuc: (String?) -> Unit) {
+        OyunProfili.bul(ayar.oyunId).sozlukteBul(parca)?.let { sonuc(it); return }
         OyunSozlugu.bul(parca)?.let { sonuc(it); return }
         // Konuşmacı adı ("JOEL: ...", "Mio: ...") çevrilmez; yalnızca konuşma çevrilir
         val konusmaci = KONUSMACI.matchEntire(parca)
