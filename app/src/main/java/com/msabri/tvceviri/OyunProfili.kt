@@ -30,14 +30,27 @@ data class OyunProfili(
             id = "gta5",
             ad = "GTA 5",
             isimler = listOf(
-                "Franklin", "Michael", "Trevor", "Lamar", "Jimmy", "Tracey", "Amanda", "Lester", "Simeon",
-                "Chop", "Wade", "Ron", "Floyd", "Dave Norton", "Steve Haines", "Devin Weston", "Martin Madrazo",
-                "Stretch", "Tanisha", "Denise", "Solomon", "Molly", "Brad", "Patricia", "Andreas",
-                "Los Santos", "Blaine County", "Sandy Shores", "Paleto Bay", "Vinewood", "Grove Street",
-                "Davis", "Strawberry", "Vespucci", "Del Perro", "Rockford Hills", "Mount Chiliad", "Chumash",
-                "Ammu-Nation", "Los Santos Customs", "LSPD", "FIB", "IAA", "Merryweather", "Ballas",
-                "Families", "Vagos", "Lost MC", "O'Neil", "Lifeinvader", "Cluckin' Bell", "Burger Shot",
-                "Pisswasser", "Benny's", "Vanilla Unicorn", "Maze Bank", "Union Depository", "North Yankton"
+                // Karakterler
+                "Franklin", "Michael", "Trevor", "Lamar", "Franklin Clinton", "Michael De Santa", "Trevor Philips",
+                "Lamar Davis", "Jimmy", "Tracey", "Amanda", "De Santa", "Lester", "Lester Crest", "Simeon",
+                "Simeon Yetarian", "Chop", "Wade", "Ron", "Floyd", "Dave Norton", "Steve Haines", "Devin Weston",
+                "Martin Madrazo", "Patricia", "Madrazo", "Wei Cheng", "Tao Cheng", "Stretch", "Tanisha", "Denise",
+                "Tonya", "Solomon", "Solomon Richards", "Molly", "Brad", "Andreas", "Fabien", "Friedlander",
+                "Maude", "Barry", "Nigel", "Mary-Ann", "Beverly", "Josh", "Hao", "Ortega", "Cletus", "Omega",
+                "Dom", "Elwood", "Mrs. Philips", "Packie", "Gustavo", "Karim", "Norm", "Daryl", "Rickie",
+                // Yerler
+                "Los Santos", "Blaine County", "San Andreas", "Sandy Shores", "Paleto Bay", "Grapeseed",
+                "Alamo Sea", "Mount Chiliad", "Raton Canyon", "Fort Zancudo", "Zancudo", "Chumash", "Harmony",
+                "Great Chaparral", "Tongva Hills", "Vinewood", "Vinewood Hills", "Rockford Hills", "Richman",
+                "Grove Street", "Davis", "Strawberry", "Rancho", "Chamberlain Hills", "Banning", "Vespucci",
+                "Vespucci Beach", "Del Perro", "Pillbox Hill", "Mission Row", "Textile City", "Legion Square",
+                "Little Seoul", "Mirror Park", "La Mesa", "El Burro Heights", "Murrieta Heights", "Cypress Flats",
+                "Elysian Island", "LSIA", "North Yankton", "Ludendorff", "Cayo Perico", "Pacific Standard",
+                // Kurumlar, çeteler, markalar
+                "Ammu-Nation", "Los Santos Customs", "LSPD", "LSSD", "FIB", "IAA", "NOOSE", "Merryweather",
+                "Ballas", "Families", "Vagos", "Aztecas", "Marabunta Grande", "Lost MC", "The Lost", "Triads",
+                "O'Neil", "Epsilon", "Lifeinvader", "Cluckin' Bell", "Burger Shot", "Pisswasser", "Benny's",
+                "Vanilla Unicorn", "Maze Bank", "Union Depository", "Bawsaq", "Premium Deluxe Motorsport"
             ),
             sozluk = mapOf(
                 "wasted" to "Öldün",

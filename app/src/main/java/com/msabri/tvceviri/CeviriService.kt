@@ -932,7 +932,7 @@ class CeviriService : Service() {
         val c = cevirmen
         val cevrimdisi = {
             if (c == null) sonuc(null) else try {
-                c.translate(cumleDuzenle(parca))
+                c.translate(Argo.duzelt(cumleDuzenle(parca)))
                     .addOnSuccessListener { tr ->
                         val v = tr.trim()
                         if (v.isEmpty()) sonuc(null) else { onbellek.put(anahtar, v); sonuc(v) }
@@ -951,7 +951,7 @@ class CeviriService : Service() {
         // İnternet varsa önce Google Çeviri (daha kaliteli); hata/yavaşlıkta cihazdaki modele dön
         val cevirYap = {
             if (ayar.cevrimici && CevrimiciCeviri.kullanilabilir) {
-                CevrimiciCeviri.cevir(cumleDuzenle(parca)) { tr ->
+                CevrimiciCeviri.cevir(Argo.duzelt(cumleDuzenle(parca))) { tr ->
                     if (tr != null) {
                         onbellek.put(anahtar, tr)
                         if (kalici.length >= 4) bellek().ekle(kalici, tr, yapayZeka = false)
