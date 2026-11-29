@@ -1,0 +1,200 @@
+package com.msabri.tvceviri
+
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.StateListDrawable
+import android.media.projection.MediaProjectionManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import android.view.Gravity
+import android.view.KeyEvent
+import android.view.View
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+
+/** Kumandayla kullanılan ana ekran: başlat/durdur ve ayarlar. ◀ ▶ tuşlarıyla değer değişir. */
+class MainActivity : Activity() {
+
+    private val IZIN_KODU = 42
+    private lateinit var ayar: Ayarlar
+    private lateinit var durum: TextView
+    private val ayarSatirlari = mutableListOf<Pair<Button, () -> String>>()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        ayar = Ayarlar(this)
+
+        val kok = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(80, 48, 80, 48)
+            setBackgroundColor(Color.rgb(16, 22, 34))
+        }
+        kok.addView(TextView(this).apply {
+            text = "TV Çeviri"
+            textSize = 34f
+            setTextColor(Color.WHITE)
+        })
+        durum = TextView(this).apply {
+            textSize = 18f
+            setTextColor(Color.rgb(176, 190, 210))
+            setPadding(0, 8, 0, 24)
+        }
+        kok.addView(durum)
+
+        val baslat = buton("▶  Çeviriyi başlat") { baslat() }
+        kok.addView(baslat)
+        kok.addView(buton("■  Durdur") {
+            startService(Intent(this, CeviriService::class.java).setAction(CeviriService.EYLEM_DURDUR))
+            durum.postDelayed({ durumYaz() }, 400)
+        })
+
+        kok.addView(TextView(this).apply {
+            text = "Ayarlar  (seçip ◀ ▶ ile değiştirin)"
+            textSize = 20f
+            setTextColor(Color.WHITE)
+            setPadding(0, 32, 0, 8)
+        })
+        ayarSatiri(kok, { "Altyazı bölgesi üst sınırı: ekranın %${ayar.bolgeUst}'i" }) { ayar.bolgeUst += it * 2 }
+        ayarSatiri(kok, { "Altyazı bölgesi alt sınırı: ekranın %${ayar.bolgeAlt}'i" }) { ayar.bolgeAlt += it * 2 }
+        ayarSatiri(kok, { "Yazı boyutu: ${ayar.yaziBoyutu}" }) { ayar.yaziBoyutu += it * 2 }
+        ayarSatiri(kok, {
+            "Çeviri konumu: " + if (ayar.konum == 0) "altyazının hemen üstü" else "ekranın tepesi"
+        }) { ayar.konum += it }
+        ayarSatiri(kok, { "İngilizce aslını da göster: " + if (ayar.orijinaliGoster) "Açık" else "Kapalı" }) {
+            ayar.orijinaliGoster = !ayar.orijinaliGoster
+        }
+        ayarSatiri(kok, { "Tarama sıklığı: ${ayar.aralikMs} ms" }) { ayar.aralikMs += it * 50 }
+
+        kok.addView(TextView(this).apply {
+            textSize = 16f
+            setTextColor(Color.rgb(150, 165, 185))
+            setPadding(0, 28, 0, 0)
+            text = "Kullanım: Başlat'a basın, ekran kaydına izin verin, sonra YouTube veya oyununuza geçin. " +
+                "Başlangıçta 5 saniye yeşil çerçeve, okunan bölgeyi gösterir; altyazı çerçevenin içinde kalmalı. " +
+                "Ayar değiştirince Durdur → Başlat yapın.\n" +
+                "Not: Netflix, Disney+ gibi şifreli uygulamalar ekran kaydına izin vermez. " +
+                "PS5 (HDMI) desteği bir sonraki sürümde gelecek."
+        })
+
+        setContentView(ScrollView(this).apply { addView(kok) })
+        baslat.requestFocus()
+
+        if (Build.VERSION.SDK_INT >= 33) {
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        durumYaz()
+    }
+
+    private fun durumYaz() {
+        val katmanIzni = Settings.canDrawOverlays(this)
+        durum.text = buildString {
+            append(if (CeviriService.calisiyor) "Durum: ÇALIŞIYOR" else "Durum: durduruldu")
+            append("   •   Ekran üstünde gösterme izni: ")
+            append(if (katmanIzni) "var ✓" else "YOK ✗")
+        }
+    }
+
+    private fun baslat() {
+        if (!Settings.canDrawOverlays(this)) {
+            katmanIzniIste()
+            return
+        }
+        if (CeviriService.calisiyor) {
+            durum.text = "Zaten çalışıyor. Ayarları uygulamak için önce Durdur'a basın."
+            return
+        }
+        val mpm = getSystemService(MediaProjectionManager::class.java)
+        try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(mpm.createScreenCaptureIntent(), IZIN_KODU)
+        } catch (e: ActivityNotFoundException) {
+            durum.text = "Bu TV ekran kaydı izin penceresini açamadı. (Hata: ekran yakalama desteklenmiyor)"
+        }
+    }
+
+    private fun katmanIzniIste() {
+        try {
+            startActivity(
+                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
+            )
+        } catch (e: Exception) {
+            try {
+                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION))
+            } catch (e2: Exception) {
+                durum.text = "İzin ekranı açılamadı. Ayarlar → Uygulamalar → Özel uygulama erişimi → " +
+                    "'Diğer uygulamaların üzerinde göster' → TV Çeviri → Açık yapın."
+            }
+        }
+    }
+
+    @Deprecated("Activity API")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != IZIN_KODU) return
+        if (resultCode != RESULT_OK || data == null) {
+            durum.text = "Ekran kaydı izni verilmedi. Çeviri için gerekli."
+            return
+        }
+        val i = Intent(this, CeviriService::class.java)
+            .putExtra(CeviriService.EK_KOD, resultCode)
+            .putExtra(CeviriService.EK_VERI, data)
+        startForegroundService(i)
+        // Kullanıcıyı önceki uygulamaya / ana ekrana bırak
+        moveTaskToBack(true)
+    }
+
+    private fun buton(yazi: String, tikla: () -> Unit): Button = Button(this).apply {
+        text = yazi
+        textSize = 20f
+        isAllCaps = false
+        gravity = Gravity.START or Gravity.CENTER_VERTICAL
+        setTextColor(Color.WHITE)
+        background = arkaPlan()
+        setPadding(32, 18, 32, 18)
+        layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = 10 }
+        setOnClickListener { tikla() }
+    }
+
+    /** Odaklanınca ◀ ▶ ile değeri değiştiren ayar satırı. OK tuşu da ileri alır. */
+    private fun ayarSatiri(kok: LinearLayout, metin: () -> String, degistir: (Int) -> Unit) {
+        lateinit var b: Button
+        b = buton("") { degistir(1); b.text = "◀  " + metin() + "  ▶" }
+        b.text = "◀  " + metin() + "  ▶"
+        b.setOnKeyListener { _: View, kod: Int, olay: KeyEvent ->
+            if (olay.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
+            when (kod) {
+                KeyEvent.KEYCODE_DPAD_LEFT -> { degistir(-1); b.text = "◀  " + metin() + "  ▶"; true }
+                KeyEvent.KEYCODE_DPAD_RIGHT -> { degistir(1); b.text = "◀  " + metin() + "  ▶"; true }
+                else -> false
+            }
+        }
+        ayarSatirlari.add(b to metin)
+        kok.addView(b)
+    }
+
+    private fun arkaPlan(): StateListDrawable {
+        fun kutu(renk: Int, kenar: Int) = GradientDrawable().apply {
+            cornerRadius = 14f
+            setColor(renk)
+            setStroke(4, kenar)
+        }
+        return StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_focused), kutu(Color.rgb(25, 118, 210), Color.WHITE))
+            addState(intArrayOf(), kutu(Color.rgb(36, 46, 64), Color.rgb(36, 46, 64)))
+        }
+    }
+}

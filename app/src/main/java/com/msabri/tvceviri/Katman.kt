@@ -1,0 +1,136 @@
+package com.msabri.tvceviri
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.PixelFormat
+import android.text.TextUtils
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.view.WindowManager
+import android.widget.LinearLayout
+import android.widget.TextView
+
+/**
+ * Diğer uygulamaların (ve HDMI görüntüsünün) üstünde duran altyazı şeridi.
+ * FLAG_SECURE: kendi Türkçe yazımız ekran kaydına girmesin, OCR onu tekrar okumasın.
+ */
+class Katman(private val context: Context, private val ekranYukseklik: Int) {
+
+    private val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+    private var kutu: LinearLayout? = null
+    private var turkce: TextView? = null
+    private var orijinal: TextView? = null
+    private var cerceve: View? = null
+
+    private fun tabanParametre(): WindowManager.LayoutParams = WindowManager.LayoutParams(
+        WindowManager.LayoutParams.MATCH_PARENT,
+        WindowManager.LayoutParams.WRAP_CONTENT,
+        WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+        PixelFormat.TRANSLUCENT
+    )
+
+    fun kur(ayar: Ayarlar) {
+        kaldir()
+        val yaziPx = ayar.yaziBoyutu.toFloat()
+
+        val l = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            visibility = View.GONE
+        }
+        val tr = TextView(context).apply {
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, yaziPx)
+            setBackgroundColor(Color.argb(200, 0, 0, 0))
+            setPadding(28, 10, 28, 12)
+            gravity = Gravity.CENTER
+            maxLines = 3
+            ellipsize = TextUtils.TruncateAt.END
+            setShadowLayer(4f, 0f, 2f, Color.BLACK)
+        }
+        val en = TextView(context).apply {
+            setTextColor(Color.rgb(255, 235, 130))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, yaziPx * 0.6f)
+            setBackgroundColor(Color.argb(160, 0, 0, 0))
+            setPadding(20, 4, 20, 6)
+            gravity = Gravity.CENTER
+            maxLines = 2
+            visibility = if (ayar.orijinaliGoster) View.INVISIBLE else View.GONE
+        }
+        val kapsayici = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        )
+        l.addView(tr, kapsayici)
+        l.addView(en, LinearLayout.LayoutParams(kapsayici))
+
+        val lp = tabanParametre().apply {
+            flags = flags or WindowManager.LayoutParams.FLAG_SECURE
+            if (ayar.konum == 1) {
+                gravity = Gravity.TOP
+                y = (ekranYukseklik * 0.04).toInt()
+            } else {
+                // Altyazı bölgesinin hemen üstüne yerleş (alttan uzaklık)
+                gravity = Gravity.BOTTOM
+                y = ekranYukseklik - ekranYukseklik * ayar.bolgeUst / 100 + 6
+            }
+        }
+        wm.addView(l, lp)
+        kutu = l; turkce = tr; orijinal = en
+    }
+
+    fun goster(ceviri: String, kaynak: String?) {
+        val tr = turkce ?: return
+        tr.text = ceviri
+        orijinal?.let { o ->
+            if (o.visibility != View.GONE) {
+                o.text = kaynak ?: ""
+                o.visibility = if (kaynak.isNullOrEmpty()) View.INVISIBLE else View.VISIBLE
+            }
+        }
+        kutu?.visibility = View.VISIBLE
+    }
+
+    fun bilgi(mesaj: String) = goster(mesaj, null)
+
+    fun gizle() {
+        kutu?.visibility = View.GONE
+    }
+
+    /** Taranan bölgeyi birkaç saniye yeşil çerçeveyle gösterir. */
+    fun cerceveGoster(ustYuzde: Int, altYuzde: Int) {
+        cerceveGizle()
+        val yukseklik = ekranYukseklik * (altYuzde - ustYuzde) / 100
+        val v = object : View(context) {
+            private val boya = Paint().apply {
+                color = Color.rgb(0, 230, 118); style = Paint.Style.STROKE; strokeWidth = 6f
+            }
+            override fun onDraw(c: Canvas) {
+                c.drawRect(3f, 3f, width - 3f, height - 3f, boya)
+            }
+        }
+        val lp = tabanParametre().apply {
+            height = yukseklik
+            gravity = Gravity.TOP
+            y = ekranYukseklik * ustYuzde / 100
+        }
+        wm.addView(v, lp)
+        cerceve = v
+    }
+
+    fun cerceveGizle() {
+        cerceve?.let { runCatching { wm.removeView(it) } }
+        cerceve = null
+    }
+
+    fun kaldir() {
+        cerceveGizle()
+        kutu?.let { runCatching { wm.removeView(it) } }
+        kutu = null; turkce = null; orijinal = null
+    }
+}
