@@ -101,6 +101,20 @@ class Ayarlar(context: Context) {
         get() = p.getString("geminiAnahtar", "") ?: ""
         set(v) = p.edit().putString("geminiAnahtar", v.trim()).apply()
 
+    /** Yapay zekâ sağlayıcısı: 0 = Gemini (ücretsiz), 1 = Claude (ücretli, çok ucuz) */
+    var yzSaglayici: Int
+        get() = p.getInt("yzSaglayici", 0)
+        set(v) = p.edit().putInt("yzSaglayici", v.mod(2)).apply()
+
+    var claudeAnahtar: String
+        get() = p.getString("claudeAnahtar", "") ?: ""
+        set(v) = p.edit().putString("claudeAnahtar", v.trim()).apply()
+
+    /** Seçili sağlayıcının anahtarı */
+    var yzAnahtar: String
+        get() = if (yzSaglayici == 1) claudeAnahtar else geminiAnahtar
+        set(v) { if (yzSaglayici == 1) claudeAnahtar = v else geminiAnahtar = v }
+
     var geminiAcik: Boolean
         get() = p.getBoolean("geminiAcik", true)
         set(v) = p.edit().putBoolean("geminiAcik", v).apply()

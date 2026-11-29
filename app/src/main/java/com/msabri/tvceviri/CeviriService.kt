@@ -750,31 +750,50 @@ class CeviriService : Service() {
                 sonuclar[i] = tr
                 biten++
                 if (biten == parcalar.size && nesil == ceviriNesli && calisiyor) {
-                    // Önce hızlı çeviri hemen görünür, ardından yapay zekâ çevirisi gelince yerini alır
-                    goster(gruplar, parcalar, sonuclar, normal)
-                    yapayZekaylaIyilestir(gruplar, parcalar, sonuclar, normal, nesil)
+                    // Yapay zekâ açıksa yalnızca onun çevirisi gösterilir; hızlı çeviri sadece yedektir
+                    // (yapay zekâ 2,5 sn içinde cevap vermezse ya da hata verirse gösterilir).
+                    if (!yapayZekaylaCevir(gruplar, parcalar, sonuclar, normal, nesil)) {
+                        goster(gruplar, parcalar, sonuclar, normal)
+                    }
                 }
             }
         }
     }
 
-    private fun yapayZekaylaIyilestir(
+    /** Yapay zekâ çevirisi başlatıldıysa true döner (hızlı çeviri bekletilir). */
+    private fun yapayZekaylaCevir(
         gruplar: List<Grup>, parcalar: List<Pair<Int, String>>, hizli: Array<String?>, normal: String, nesil: Int
-    ) {
-        val anahtar = ayar.geminiAnahtar
-        if (!ayar.geminiAcik || anahtar.isEmpty() || !GeminiCeviri.kullanilabilir) return
-        // Hepsi Türkçe/atlanmışsa ya da tamamı sözlükten geldiyse gerek yok
+    ): Boolean {
+        val anahtar = ayar.yzAnahtar
+        val claude = ayar.yzSaglayici == 1
+        val uygun = if (claude) ClaudeCeviri.kullanilabilir else GeminiCeviri.kullanilabilir
+        if (!ayar.geminiAcik || anahtar.isEmpty() || !uygun) return false
         val cevrilecekler = parcalar.indices.filter { hizli[it] != null }
-        if (cevrilecekler.isEmpty()) return
+        if (cevrilecekler.isEmpty()) return false
         val satirlar = cevrilecekler.map { parcalar[it].second }
         val baglam = gecmis.toList().dropLast(1)
-        GeminiCeviri.cevir(anahtar, OyunProfili.bul(ayar.oyunId), baglam, satirlar) { sonuc ->
-            if (sonuc == null || !calisiyor) return@cevir
-            val yeni = hizli.copyOf()
-            cevrilecekler.forEachIndexed { k, i -> yeni[i] = sonuc[k] }
-            if (yeni.all { it != null }) geminiOnbellek.put(normal, yeni.map { it!! })
-            if (nesil == ceviriNesli && normal == sonNormal) goster(gruplar, parcalar, yeni, normal)
+        var bitti = false
+        // Yedek: yapay zekâ gecikirse hızlı çeviriyi göster
+        ana.postDelayed({
+            if (!bitti && nesil == ceviriNesli && normal == sonNormal) goster(gruplar, parcalar, hizli, normal)
+        }, 2500)
+        val geriDonus: (List<String>?) -> Unit = { sonuc ->
+            bitti = true
+            if (calisiyor && nesil == ceviriNesli && normal == sonNormal) {
+                if (sonuc == null) {
+                    goster(gruplar, parcalar, hizli, normal) // hata: hızlı çeviri
+                } else {
+                    val yeni = hizli.copyOf()
+                    cevrilecekler.forEachIndexed { k, i -> yeni[i] = sonuc[k] }
+                    if (yeni.all { it != null }) geminiOnbellek.put(normal, yeni.map { it!! })
+                    goster(gruplar, parcalar, yeni, normal)
+                }
+            }
         }
+        val profil = OyunProfili.bul(ayar.oyunId)
+        if (claude) ClaudeCeviri.cevir(anahtar, profil, baglam, satirlar, geriDonus)
+        else GeminiCeviri.cevir(anahtar, profil, baglam, satirlar, geriDonus)
+        return true
     }
 
     private fun goster(gruplar: List<Grup>, parcalar: List<Pair<Int, String>>, sonuclar: Array<String?>, normal: String) {

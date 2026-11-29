@@ -225,53 +225,65 @@ class MainActivity : Activity() {
             setPadding(dp(4), 0, 0, dp(10))
         })
 
-        val yzKart = kart("Yapay zekâ çevirisi (Gemini) — en iyi kalite")
+        val yzKart = kart("Yapay zekâ çevirisi — en iyi kalite")
         geminiDurum = yazi("", 13f, 600, YAZI).apply { setPadding(dp(4), 0, 0, dp(8)) }
         yzKart.addView(geminiDurum)
         ayarSatiri(yzKart, "Yapay zekâ çevirisi", { if (ayar.geminiAcik) "Açık" else "Kapalı" }) {
             ayar.geminiAcik = !ayar.geminiAcik
             geminiYaz()
         }
-        val yzSatir = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        qrKod("https://aistudio.google.com/apikey", dp(150))?.let { qr ->
-            yzSatir.addView(ImageView(this).apply {
-                setImageBitmap(qr); setBackgroundColor(Color.WHITE); setPadding(dp(6), dp(6), dp(6), dp(6))
-            }, LinearLayout.LayoutParams(dp(162), dp(162)).apply { rightMargin = dp(14) })
+        lateinit var anahtarGirdiRef: android.widget.EditText
+        lateinit var qrResim: ImageView
+        lateinit var yzAciklama: TextView
+        ayarSatiri(yzKart, "Sağlayıcı", { if (ayar.yzSaglayici == 1) "Claude (ücretli, çok ucuz)" else "Gemini (ücretsiz)" }) {
+            ayar.yzSaglayici += it
+            anahtarGirdiRef.setText(ayar.yzAnahtar)
+            anahtarGirdiRef.hint = if (ayar.yzSaglayici == 1) "Claude API anahtarı (sk-ant-… ile başlar)" else "Gemini API anahtarı (AIza… ile başlar)"
+            qrKod(yzAdres(), dp(150))?.let { qrResim.setImageBitmap(it) }
+            yzAciklama.text = yzYardim()
+            geminiYaz()
         }
-        yzSatir.addView(yazi(
-            "1. QR'ı telefonla okutun, Google hesabınızla girin, \"Create API key\" deyin (ücretsiz).\n" +
-                "2. Anahtarı aşağıdaki kutuya yazın. İpucu: iPhone'daki Google TV uygulamasının klavyesiyle yapıştırabilirsiniz.\n" +
-                "Anahtar yoksa ya da kota dolarsa uygulama Google Çeviri ile devam eder.",
-            12f, 500, SOLUK
-        ), LinearLayout.LayoutParams(0, -2, 1f))
+        val yzSatir = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        qrResim = ImageView(this).apply {
+            qrKod(yzAdres(), dp(150))?.let { setImageBitmap(it) }
+            setBackgroundColor(Color.WHITE); setPadding(dp(6), dp(6), dp(6), dp(6))
+        }
+        yzSatir.addView(qrResim, LinearLayout.LayoutParams(dp(162), dp(162)).apply { rightMargin = dp(14) })
+        yzAciklama = yazi(yzYardim(), 12f, 500, SOLUK)
+        yzSatir.addView(yzAciklama, LinearLayout.LayoutParams(0, -2, 1f))
         yzKart.addView(yzSatir)
         val anahtarGirdi = android.widget.EditText(this).apply {
-            hint = "Gemini API anahtarı (AIza… ile başlar)"
+            hint = if (ayar.yzSaglayici == 1) "Claude API anahtarı (sk-ant-… ile başlar)" else "Gemini API anahtarı (AIza… ile başlar)"
             setHintTextColor(Color.argb(120, 255, 255, 255))
             setTextColor(Color.WHITE)
             textSize = 15f
             isSingleLine = true
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-            setText(ayar.geminiAnahtar)
+            setText(ayar.yzAnahtar)
             setPadding(dp(14), dp(10), dp(14), dp(10))
             background = odakArkaPlan(dp(12).toFloat(), Color.argb(40, 255, 255, 255))
         }
+        anahtarGirdiRef = anahtarGirdi
         yzKart.addView(anahtarGirdi, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10); bottomMargin = dp(6) })
         yzKart.addView(eylemSatiri("Anahtarı kaydet ve dene", "›") {
-            ayar.geminiAnahtar = anahtarGirdi.text.toString()
-            if (ayar.geminiAnahtar.isEmpty()) { geminiYaz(); return@eylemSatiri }
+            ayar.yzAnahtar = anahtarGirdi.text.toString()
+            if (ayar.yzAnahtar.isEmpty()) { geminiYaz(); return@eylemSatiri }
             geminiDurum?.text = "Deneniyor…"
             geminiDurum?.setTextColor(YAZI)
-            GeminiCeviri.cevir(ayar.geminiAnahtar, OyunProfili.bul(ayar.oyunId), emptyList(),
-                listOf("Hey homie, you good? Let's get out of here.")) { sonuc ->
+            val claude = ayar.yzSaglayici == 1
+            val ornek = listOf("Hey homie, you good? Let's get out of here.")
+            val sonucIsle: (List<String>?) -> Unit = { sonuc ->
                 if (sonuc != null) {
                     geminiDurum?.text = "Çalışıyor ✓  Örnek: \"${sonuc[0]}\""
                     geminiDurum?.setTextColor(YESIL)
                 } else {
-                    geminiDurum?.text = "Olmadı: ${GeminiCeviri.sonHata ?: "bilinmeyen hata"}"
+                    val hata = if (claude) ClaudeCeviri.sonHata else GeminiCeviri.sonHata
+                    geminiDurum?.text = "Olmadı: ${hata ?: "bilinmeyen hata"}"
                     geminiDurum?.setTextColor(KIRMIZI)
                 }
             }
+            if (claude) ClaudeCeviri.cevir(ayar.yzAnahtar, OyunProfili.bul(ayar.oyunId), emptyList(), ornek, sonucIsle)
+            else GeminiCeviri.cevir(ayar.yzAnahtar, OyunProfili.bul(ayar.oyunId), emptyList(), ornek, sonucIsle)
         })
         sag.addView(yzKart)
         geminiYaz()
@@ -346,12 +358,24 @@ class MainActivity : Activity() {
         GradientDrawable.Orientation.TL_BR, intArrayOf(ZEMIN1, Color.rgb(30, 27, 75), ZEMIN2)
     )
 
+    private fun yzAdres() = if (ayar.yzSaglayici == 1) "https://console.anthropic.com/settings/keys" else "https://aistudio.google.com/apikey"
+
+    private fun yzYardim() = if (ayar.yzSaglayici == 1)
+        "Claude: 1. QR'ı telefonla okutun, Anthropic hesabı açın, Billing'den az bir kredi yükleyin (yeni hesaplara deneme kredisi verilir).\n" +
+            "2. \"Create Key\" ile anahtar alın ve aşağıya yazın. Maliyet çok düşüktür (saatlik oyun ≈ birkaç kuruş).\n" +
+            "İpucu: iPhone'daki Google TV uygulamasının klavyesiyle yapıştırabilirsiniz."
+    else
+        "Gemini: 1. QR'ı telefonla okutun, Google hesabınızla girin, \"Create API key\" deyin (ücretsiz).\n" +
+            "2. Anahtarı aşağıya yazın. İpucu: iPhone'daki Google TV uygulamasının klavyesiyle yapıştırabilirsiniz.\n" +
+            "Anahtar yoksa ya da kota dolarsa uygulama Google Çeviri ile devam eder."
+
     private fun geminiYaz() {
         val d = geminiDurum ?: return
+        val ad = if (ayar.yzSaglayici == 1) "Claude" else "Gemini"
         when {
-            ayar.geminiAnahtar.isEmpty() -> { d.text = "Anahtar girilmedi • Şu an Google Çeviri kullanılıyor"; d.setTextColor(SOLUK) }
+            ayar.yzAnahtar.isEmpty() -> { d.text = "$ad anahtarı girilmedi • Şu an Google Çeviri kullanılıyor"; d.setTextColor(SOLUK) }
             !ayar.geminiAcik -> { d.text = "Kapalı • Google Çeviri kullanılıyor"; d.setTextColor(SOLUK) }
-            else -> { d.text = "Açık ✓  Altyazılar önce hızlıca, ardından yapay zekâyla daha doğal çevrilir"; d.setTextColor(YESIL) }
+            else -> { d.text = "Açık ✓  Altyazılar $ad ile çevriliyor (cevap gecikirse yedek çeviri gösterilir)"; d.setTextColor(YESIL) }
         }
     }
 

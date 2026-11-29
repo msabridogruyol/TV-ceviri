@@ -38,28 +38,8 @@ object GeminiCeviri {
     }
 
     private fun istek(anahtar: String, profil: OyunProfili, onceki: List<String>, satirlar: List<String>): List<String>? {
-        val talimat = buildString {
-            append("Sen bir oyun altyazısı çevirmenisin. İngilizce oyun metnini oyuncu için doğal, akıcı ve kısa Türkçeye çevir.\n")
-            append("Oyun: ${profil.ad}. ${profil.baglam}\n")
-            if (profil.isimler.isNotEmpty()) append("Şu isimleri ASLA çevirme, aynen bırak: ${profil.isimler.joinToString(", ")}.\n")
-            if (profil.sozluk.isNotEmpty()) {
-                append("Tercih edilen karşılıklar: ")
-                append(profil.sozluk.entries.take(25).joinToString("; ") { "${it.key} = ${it.value}" })
-                append(".\n")
-            }
-            append("Kurallar: Her giriş satırı için tam olarak bir çıkış satırı yaz, aynı sırayla. ")
-            append("\"AD: konuşma\" biçiminde konuşmacı adını aynen bırak. Açıklama, tırnak ya da not ekleme; sadece çeviriyi yaz. ")
-            append("Metin bozuk okunmuş görünüyorsa (OCR hatası) en olası anlamıyla çevir.")
-        }
-        val icerik = buildString {
-            if (onceki.isNotEmpty()) {
-                append("Önceki altyazılar (sadece bağlam için, ÇEVİRME):\n")
-                onceki.takeLast(4).forEach { append("- ").append(it).append('\n') }
-                append('\n')
-            }
-            append("Çevrilecek satırlar (${satirlar.size} satır):\n")
-            satirlar.forEach { append(it).append('\n') }
-        }
+        val talimat = talimat(profil)
+        val icerik = icerik(onceki, satirlar)
         val govde = JSONObject()
             .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", talimat))))
             .put("contents", JSONArray().put(JSONObject().put("role", "user")
@@ -95,9 +75,8 @@ object GeminiCeviri {
                     .getJSONObject("content").getJSONArray("parts")
                 val metin = StringBuilder()
                 for (i in 0 until parcalar.length()) metin.append(parcalar.getJSONObject(i).optString("text", ""))
-                val satir = metin.toString().trim().lines().map { it.trim().removePrefix("- ").trim() }.filter { it.isNotEmpty() }
                 sonHata = null
-                return if (satir.size == satirlar.size) satir else null
+                return satirlara(metin.toString(), satirlar.size)
             } finally {
                 b.disconnect()
             }
@@ -105,5 +84,36 @@ object GeminiCeviri {
         sonHata = "Uygun Gemini modeli bulunamadı"
         bekleBitis = SystemClock.uptimeMillis() + 10 * 60_000
         return null
+    }
+
+    /** Yapay zekâya verilen talimat (Gemini ve Claude ortak). */
+    fun talimat(profil: OyunProfili): String = buildString {
+        append("Sen bir oyun altyazısı çevirmenisin. İngilizce oyun metnini oyuncu için doğal, akıcı ve kısa Türkçeye çevir.\n")
+        append("Oyun: ${profil.ad}. ${profil.baglam}\n")
+        if (profil.isimler.isNotEmpty()) append("Şu isimleri ASLA çevirme, aynen bırak: ${profil.isimler.joinToString(", ")}.\n")
+        if (profil.sozluk.isNotEmpty()) {
+            append("Tercih edilen karşılıklar: ")
+            append(profil.sozluk.entries.take(25).joinToString("; ") { "${it.key} = ${it.value}" })
+            append(".\n")
+        }
+        append("Kurallar: Her giriş satırı için tam olarak bir çıkış satırı yaz, aynı sırayla. ")
+        append("\"AD: konuşma\" biçiminde konuşmacı adını aynen bırak. Açıklama, tırnak ya da not ekleme; sadece çeviriyi yaz. ")
+        append("Metin bozuk okunmuş görünüyorsa (OCR hatası) en olası anlamıyla çevir.")
+    }
+
+    fun icerik(onceki: List<String>, satirlar: List<String>): String = buildString {
+        if (onceki.isNotEmpty()) {
+            append("Önceki altyazılar (sadece bağlam için, ÇEVİRME):\n")
+            onceki.takeLast(4).forEach { append("- ").append(it).append('\n') }
+            append('\n')
+        }
+        append("Çevrilecek satırlar (${satirlar.size} satır):\n")
+        satirlar.forEach { append(it).append('\n') }
+    }
+
+    /** Yanıt metnini satırlara ayırır; satır sayısı tutmazsa null. */
+    fun satirlara(metin: String, beklenen: Int): List<String>? {
+        val satir = metin.trim().lines().map { it.trim().removePrefix("- ").trim() }.filter { it.isNotEmpty() }
+        return if (satir.size == beklenen) satir else null
     }
 }
