@@ -1,100 +1,302 @@
 package com.msabri.tvceviri
 
 /**
- * Oyun menülerinde sık geçen kısa ifadeler için hazır Türkçe karşılıklar.
- * Makine çevirisi tek kelimelerde bağlamı bilmediği için yanılabiliyor ("Credits" → "Krediler" gibi).
+ * Hazır oyun paketi: oyunlarda sık geçen menü, görev, ekran yazısı ve kısa repliklerin Türkçesi.
+ * Bu uygulama için yazılmıştır (oyun metinlerinden kopyalanmamıştır). Tam eşleşmede anında kullanılır.
+ * Anahtarlar küçük harf; sondaki . ! : … ve tırnaklar eşleştirmede yok sayılır.
  */
 object OyunSozlugu {
-    private val sozluk: Map<String, String> = mapOf(
-        "credits" to "Emeği Geçenler",
-        "options" to "Seçenekler",
-        "settings" to "Ayarlar",
-        "accessibility" to "Erişilebilirlik",
-        "accessibility options" to "Erişilebilirlik Seçenekleri",
-        "accessibility settings" to "Erişilebilirlik Ayarları",
-        "continue" to "Devam Et",
-        "resume" to "Devam Et",
-        "resume game" to "Oyuna Devam Et",
-        "resume story" to "Hikâyeye Devam Et",
-        "new game" to "Yeni Oyun",
-        "new game+" to "Yeni Oyun+",
-        "load" to "Yükle",
-        "load game" to "Oyun Yükle",
-        "save" to "Kaydet",
-        "save game" to "Oyunu Kaydet",
-        "quit" to "Çık",
-        "quit game" to "Oyundan Çık",
-        "quit to main menu" to "Ana Menüye Dön",
-        "exit" to "Çıkış",
-        "exit game" to "Oyundan Çık",
-        "back" to "Geri",
-        "main menu" to "Ana Menü",
-        "play" to "Oyna",
-        "play local" to "Yerel Oyna",
-        "play online" to "Çevrimiçi Oyna",
-        "story" to "Hikâye",
-        "story mode" to "Hikâye Modu",
-        "online" to "Çevrimiçi",
-        "multiplayer" to "Çok Oyunculu",
-        "single player" to "Tek Oyunculu",
-        "co-op" to "Ortak Oyun",
-        "chapter select" to "Bölüm Seç",
-        "chapters" to "Bölümler",
-        "restart" to "Yeniden Başlat",
-        "restart checkpoint" to "Kontrol Noktasından Başla",
-        "restart from checkpoint" to "Kontrol Noktasından Başla",
-        "start" to "Başlat",
-        "start game" to "Oyunu Başlat",
-        "difficulty" to "Zorluk",
-        "easy" to "Kolay",
-        "normal" to "Normal",
-        "hard" to "Zor",
-        "controls" to "Kontroller",
-        "controller" to "Kumanda",
-        "audio" to "Ses",
-        "sound" to "Ses",
-        "graphics" to "Grafik",
-        "display" to "Görüntü",
-        "video" to "Görüntü",
-        "gameplay" to "Oynanış",
-        "camera" to "Kamera",
-        "language" to "Dil",
-        "subtitles" to "Altyazılar",
-        "brightness" to "Parlaklık",
-        "apply" to "Uygula",
-        "confirm" to "Onayla",
-        "cancel" to "İptal",
-        "select" to "Seç",
-        "yes" to "Evet",
-        "no" to "Hayır",
-        "ok" to "Tamam",
-        "reset to default" to "Varsayılana Sıfırla",
-        "reset to defaults" to "Varsayılana Sıfırla",
-        "inventory" to "Envanter",
-        "map" to "Harita",
-        "quests" to "Görevler",
-        "missions" to "Görevler",
-        "objectives" to "Hedefler",
-        "skills" to "Yetenekler",
-        "equipment" to "Ekipman",
-        "weapons" to "Silahlar",
-        "crafting" to "Üretim",
-        "journal" to "Günlük",
-        "collectibles" to "Koleksiyon",
-        "pause" to "Duraklat",
-        "paused" to "Duraklatıldı",
-        "loading" to "Yükleniyor",
-        "loading..." to "Yükleniyor…",
-        "press any button" to "Herhangi bir tuşa basın",
-        "press any button to continue" to "Devam etmek için bir tuşa basın",
-        "link account" to "Hesap Bağla",
-        "store" to "Mağaza",
-        "extras" to "Ekstralar",
-        "help" to "Yardım"
-    )
+    private val sozluk: Map<String, String> = HashMap<String, String>().apply {
+        fun e(tr: String, vararg en: String) = en.forEach { put(it, tr) }
+
+        // ---------------- Ana menü ve sistem
+        e("Emeği Geçenler", "credits")
+        e("Seçenekler", "options")
+        e("Ayarlar", "settings")
+        e("Erişilebilirlik", "accessibility")
+        e("Erişilebilirlik Seçenekleri", "accessibility options")
+        e("Erişilebilirlik Ayarları", "accessibility settings")
+        e("Devam Et", "continue", "resume")
+        e("Oyuna Devam Et", "resume game", "continue game")
+        e("Hikâyeye Devam Et", "resume story", "continue story")
+        e("Yeni Oyun", "new game")
+        e("Yeni Oyun+", "new game+", "new game plus")
+        e("Yükle", "load")
+        e("Oyun Yükle", "load game")
+        e("Kaydet", "save")
+        e("Oyunu Kaydet", "save game")
+        e("Kaydet ve Çık", "save and quit", "save & quit", "save and exit")
+        e("Çık", "quit")
+        e("Oyundan Çık", "quit game", "exit game")
+        e("Ana Menüye Dön", "quit to main menu", "return to main menu", "exit to main menu", "back to main menu")
+        e("Masaüstüne Çık", "quit to desktop", "exit to desktop")
+        e("Çıkış", "exit")
+        e("Geri", "back")
+        e("Ana Menü", "main menu")
+        e("Oyna", "play")
+        e("Yerel Oyna", "play local")
+        e("Çevrimiçi Oyna", "play online")
+        e("Hikâye", "story", "campaign")
+        e("Hikâye Modu", "story mode")
+        e("Çevrimiçi", "online")
+        e("Çok Oyunculu", "multiplayer")
+        e("Tek Oyunculu", "single player", "singleplayer")
+        e("Ortak Oyun", "co-op", "coop", "cooperative")
+        e("Bölüm Seç", "chapter select", "select chapter")
+        e("Bölümler", "chapters")
+        e("Yeniden Başlat", "restart")
+        e("Kontrol Noktasından Başla", "restart checkpoint", "restart from checkpoint", "load last checkpoint", "retry from checkpoint")
+        e("Görevi Yeniden Başlat", "restart mission")
+        e("Başlat", "start")
+        e("Oyunu Başlat", "start game")
+        e("Zorluk", "difficulty")
+        e("Çok Kolay", "very easy")
+        e("Kolay", "easy")
+        e("Normal", "normal", "medium")
+        e("Zor", "hard")
+        e("Çok Zor", "very hard")
+        e("Hikâye Odaklı", "story focused", "narrative")
+        e("Kontroller", "controls")
+        e("Kumanda", "controller", "gamepad")
+        e("Tuş Atamaları", "key bindings", "button mapping", "remap controls")
+        e("Ses", "audio", "sound")
+        e("Ana Ses Seviyesi", "master volume")
+        e("Müzik Sesi", "music volume")
+        e("Efekt Sesi", "sfx volume", "effects volume", "sound effects")
+        e("Diyalog Sesi", "dialogue volume", "voice volume")
+        e("Grafik", "graphics")
+        e("Görüntü", "display", "video")
+        e("Oynanış", "gameplay")
+        e("Kamera", "camera")
+        e("Kamera Hassasiyeti", "camera sensitivity")
+        e("Nişan Hassasiyeti", "aim sensitivity")
+        e("Y Eksenini Ters Çevir", "invert y-axis", "invert y axis", "invert vertical axis")
+        e("X Eksenini Ters Çevir", "invert x-axis", "invert x axis", "invert horizontal axis")
+        e("Titreşim", "vibration", "rumble")
+        e("Dil", "language")
+        e("Altyazılar", "subtitles")
+        e("Altyazı Boyutu", "subtitle size")
+        e("Altyazı Arka Planı", "subtitle background")
+        e("Konuşmacı Adı", "speaker name", "show speaker name")
+        e("Parlaklık", "brightness")
+        e("Kontrast", "contrast")
+        e("Görüş Alanı", "field of view", "fov")
+        e("Hareket Bulanıklığı", "motion blur")
+        e("Performans Modu", "performance mode")
+        e("Kalite Modu", "quality mode", "fidelity mode")
+        e("Uygula", "apply")
+        e("Onayla", "confirm")
+        e("İptal", "cancel")
+        e("Seç", "select")
+        e("Evet", "yes")
+        e("Hayır", "no")
+        e("Tamam", "ok", "okay")
+        e("Kapat", "close")
+        e("Açık", "on", "enabled")
+        e("Kapalı", "off", "disabled")
+        e("Varsayılan", "default")
+        e("Varsayılana Sıfırla", "reset to default", "reset to defaults", "restore defaults")
+        e("Değişiklikleri Uygula", "apply changes")
+        e("Kaydedilmemiş değişiklikler var", "you have unsaved changes")
+        e("Emin misin?", "are you sure?", "are you sure")
+        e("Çıkmak istediğine emin misin?", "are you sure you want to quit?", "are you sure you want to quit")
+        e("Kaydedilmemiş ilerleme kaybolacak", "unsaved progress will be lost", "any unsaved progress will be lost")
+        e("Yardım", "help")
+        e("Ekstralar", "extras")
+        e("Mağaza", "store", "shop")
+        e("Hesap Bağla", "link account")
+        e("Profil", "profile")
+        e("İstatistikler", "stats", "statistics")
+        e("Başarımlar", "achievements", "trophies")
+        e("Arkadaşı Davet Et", "invite friend", "invite a friend")
+        e("Arkadaş Pası", "friend's pass")
+        e("Oturum Oluştur", "create session")
+        e("Oturuma Katıl", "join session")
+        e("Hazır", "ready")
+        e("Hazır değil", "not ready")
+        e("Oyuncu 1", "player 1")
+        e("Oyuncu 2", "player 2")
+
+        // ---------------- Durum ve ekran yazıları
+        e("Duraklat", "pause")
+        e("Duraklatıldı", "paused")
+        e("Yükleniyor", "loading")
+        e("Kaydediliyor", "saving")
+        e("Otomatik kaydediliyor", "autosaving", "auto saving")
+        e("Kaydetme simgesi görünürken konsolu kapatmayın", "do not turn off the console while this icon is displayed")
+        e("Herhangi bir tuşa basın", "press any button", "press any key")
+        e("Devam etmek için bir tuşa basın", "press any button to continue", "press any key to continue")
+        e("Başlamak için bir tuşa basın", "press any button to start", "press start")
+        e("Atla", "skip")
+        e("Ara Sahneyi Atla", "skip cutscene")
+        e("Atlamak için basılı tutun", "hold to skip")
+        e("Tekrar Dene", "retry", "try again")
+        e("Görev Tamamlandı", "mission complete", "mission completed", "mission passed")
+        e("Görev Başarısız", "mission failed")
+        e("Hedef Güncellendi", "objective updated")
+        e("Yeni Hedef", "new objective")
+        e("Hedef Tamamlandı", "objective complete", "objective completed")
+        e("Kontrol Noktası", "checkpoint")
+        e("Kontrol noktasına ulaşıldı", "checkpoint reached")
+        e("Bölüm Tamamlandı", "chapter complete", "level complete", "level completed")
+        e("Oyun Bitti", "game over")
+        e("Öldün", "you died", "you are dead", "wasted")
+        e("Yakalandın", "busted", "you were caught", "you have been caught")
+        e("Zafer", "victory")
+        e("Yenilgi", "defeat")
+        e("Kazandın", "you win", "you won")
+        e("Kaybettin", "you lose", "you lost")
+        e("Seviye Atladın", "level up")
+        e("Yeni Yetenek Açıldı", "new skill unlocked", "skill unlocked")
+        e("Kilit Açıldı", "unlocked")
+        e("Kilitli", "locked")
+        e("Başarım Kazanıldı", "achievement unlocked", "trophy unlocked")
+        e("Envanter dolu", "inventory full")
+        e("Yeterli para yok", "not enough money", "insufficient funds")
+        e("Cephane azaldı", "low ammo")
+        e("Cephane yok", "out of ammo", "no ammo")
+        e("Yeniden doldur", "reload")
+        e("Sağlık azaldı", "low health")
+        e("Alan dışı", "out of bounds")
+        e("Görev alanından ayrılıyorsun", "you are leaving the mission area", "leaving mission area")
+        e("Görev alanına geri dön", "return to the mission area", "return to the combat area")
+
+        // ---------------- Envanter / karakter
+        e("Envanter", "inventory")
+        e("Harita", "map")
+        e("Görevler", "quests", "missions")
+        e("Ana Görev", "main quest", "main mission")
+        e("Yan Görev", "side quest", "side mission")
+        e("Yan Görevler", "side quests", "side missions")
+        e("Hedefler", "objectives")
+        e("Yetenekler", "skills", "abilities")
+        e("Yetenek Ağacı", "skill tree")
+        e("Ekipman", "equipment", "gear")
+        e("Silahlar", "weapons")
+        e("Zırh", "armor", "armour")
+        e("Üretim", "crafting", "craft")
+        e("Günlük", "journal", "log")
+        e("Koleksiyon", "collectibles", "collection")
+        e("Karakter", "character")
+        e("Kuşan", "equip")
+        e("Çıkar", "unequip")
+        e("Kullan", "use")
+        e("At", "drop", "discard")
+        e("Satın Al", "buy", "purchase")
+        e("Sat", "sell")
+        e("Yükselt", "upgrade")
+        e("Onar", "repair")
+        e("İncele", "inspect", "examine")
+        e("Topla", "pick up", "collect")
+        e("Etkileşim", "interact")
+        e("Konuş", "talk")
+        e("Aç", "open")
+        e("Seviye", "level")
+        e("Deneyim", "experience", "xp")
+        e("Sağlık", "health")
+        e("Dayanıklılık", "stamina")
+        e("Para", "money", "cash")
+
+        // ---------------- Görev talimatları (genel)
+        e("Takip et", "follow")
+        e("Onu takip et", "follow him")
+        e("Onu takip et", "follow her")
+        e("Hedefi takip et", "follow the target")
+        e("Hedefi öldür", "kill the target", "eliminate the target")
+        e("Düşmanları öldür", "kill the enemies", "eliminate the enemies", "kill all enemies")
+        e("Bölgeyi temizle", "clear the area")
+        e("Hayatta kal", "survive")
+        e("Kaç", "escape", "run")
+        e("Saklan", "hide")
+        e("Fark edilme", "stay hidden", "don't get spotted", "avoid detection")
+        e("Siper al", "take cover", "get to cover")
+        e("İşarete git", "go to the marker", "go to the waypoint", "head to the marker")
+        e("Buluşma noktasına git", "go to the meeting point", "head to the meeting point")
+        e("Bekle", "wait")
+        e("Burada bekle", "wait here")
+        e("Kapıyı aç", "open the door")
+        e("Arabaya bin", "get in the car")
+        e("Araca bin", "get in the vehicle", "enter the vehicle")
+        e("Araca geri bin", "get back in the vehicle", "get back in the car")
+        e("Araçtan in", "get out of the vehicle", "exit the vehicle")
+        e("Polisleri ek", "lose the cops", "lose the police")
+        e("Polisleri ektin", "you lost the cops", "you lost the police")
+        e("Aranma seviyeni düşür", "lose your wanted level", "lose the wanted level")
+        e("Takipçilerini ek", "lose your pursuers", "lose the pursuers")
+        e("Ortağını koru", "protect your partner")
+        e("Onu koru", "protect him", "protect her")
+        e("Eve git", "go home")
+        e("Hastaneye git", "go to the hospital")
+
+        // ---------------- Kısa ve sık replikler
+        e("Hadi gidelim", "let's go")
+        e("Hadi", "come on")
+        e("Haydi, gidelim", "come on, let's go")
+        e("Hadi buradan gidelim", "let's get out of here")
+        e("Koş", "run!")
+        e("Dikkat et", "watch out", "look out", "careful")
+        e("Eğil", "get down")
+        e("Yere yat", "get down!")
+        e("Beni takip et", "follow me")
+        e("Bekle", "hold on", "wait up")
+        e("Dur", "stop", "freeze")
+        e("Yardım et", "help me")
+        e("İmdat", "help!")
+        e("Tamam", "alright", "all right")
+        e("Anlaşıldı", "got it", "understood", "roger", "copy that")
+        e("Teşekkürler", "thanks", "thank you")
+        e("Özür dilerim", "sorry", "i'm sorry")
+        e("Ne?", "what?")
+        e("Neden?", "why?")
+        e("Nerede?", "where?")
+        e("Kim?", "who?")
+        e("Ne oluyor?", "what's going on?", "what is going on?", "what's happening?")
+        e("İyi misin?", "are you okay?", "are you ok?", "you okay?", "you ok?", "you good?")
+        e("İyiyim", "i'm fine", "i'm okay", "i'm ok", "i'm good")
+        e("Lanet olsun", "damn", "damn it", "dammit")
+        e("Kahretsin", "shit", "crap")
+        e("Aman Tanrım", "oh my god", "oh my god!", "oh god")
+        e("Bu da neydi?", "what was that?")
+        e("Orada!", "over there!", "there!")
+        e("Arkanda!", "behind you!")
+        e("Onu yakaladım", "i got him")
+        e("Onu yakaladım", "i got her")
+        e("Hallettim", "i got it", "got it covered")
+        e("Hazırım", "i'm ready")
+        e("Hazır mısın?", "are you ready?", "ready?")
+        e("Gidelim mi?", "shall we?")
+        e("Sessiz ol", "be quiet", "quiet!")
+        e("Sus", "shut up")
+        e("Kes sesini", "shut the fuck up")
+        e("Kanka", "homie", "dawg", "homeboy", "bro", "dude")
+        e("Naber?", "what's up?", "sup?", "what's up")
+        e("Naber kanka?", "what's up, homie?", "what's up homie?", "what's up, dawg?", "what's up, bro?")
+        e("Görüşürüz", "see you", "see ya", "see you later", "later")
+        e("Sonra görüşürüz", "see you around")
+        e("Hoşça kal", "goodbye", "bye")
+        e("Merhaba", "hello", "hi", "hey")
+        e("Evet, tabii", "yeah, sure", "sure")
+        e("Elbette", "of course")
+        e("Asla", "never")
+        e("Belki", "maybe")
+        e("Bilmiyorum", "i don't know", "i dunno")
+        e("Anlamadım", "i don't understand")
+        e("Bu harika", "this is great", "that's great")
+        e("Bu kötü", "this is bad", "that's bad")
+        e("Gitmemiz lazım", "we need to go", "we have to go", "we gotta go")
+        e("Acele et", "hurry up", "hurry")
+        e("Yavaşla", "slow down")
+        e("Sakin ol", "calm down", "relax", "take it easy")
+        e("Endişelenme", "don't worry")
+        e("Bana güven", "trust me")
+        e("Haklısın", "you're right")
+        e("Haklıydın", "you were right")
+        e("Ciddi misin?", "are you serious?", "seriously?")
+        e("Şaka mı yapıyorsun?", "are you kidding me?", "you're kidding")
+    }
 
     fun bul(metin: String): String? {
-        val anahtar = metin.trim().trimEnd('.', '!', ':', '…').trim().lowercase()
-        return sozluk[anahtar]
+        val anahtar = metin.trim().trim('"', '“', '”', '\'').trimEnd('.', '!', ':', '…').trim().lowercase()
+        return sozluk[anahtar] ?: sozluk["$anahtar?"] ?: sozluk["$anahtar!"]
     }
 }

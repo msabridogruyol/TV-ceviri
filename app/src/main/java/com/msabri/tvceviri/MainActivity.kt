@@ -64,6 +64,12 @@ class MainActivity : Activity() {
     private var tusDeger: TextView? = null
     private var tusOgreniliyor = false
     private var geminiDurum: TextView? = null
+    private var bellekYazi: TextView? = null
+
+    private fun bellekBilgisi() {
+        val b = CeviriBellegi(this, ayar.oyunId)
+        b.yukle { runOnUiThread { bellekYazi?.text = "Çeviri belleği (${OyunProfili.bul(ayar.oyunId).ad}): ${b.boyut} cümle kayıtlı" } }
+    }
     /** Hangi tuş öğretiliyor: 1 = kırmızı (altyazı), 2 = yeşil (sayfa) */
     private var ogrenilenTus = 1
     private var menuTusDeger: TextView? = null
@@ -145,6 +151,7 @@ class MainActivity : Activity() {
             ayar.oyunId = yeni.id
             // Oyunun altyazı bölgesini uygula (önce alt sınır, sonra üst: sınır kontrolleri takılmasın)
             ayar.bolgeAlt = 100; ayar.bolgeUst = yeni.bolgeUst; ayar.bolgeAlt = yeni.bolgeAlt
+            bellekBilgisi()
             ayarDegerleri.forEach { (tv, m) -> tv.text = "‹  ${m()}  ›" }
         }
         val ps5Satir = eylemSatiri("PS5 bağlantısı", "Kur  ›") {
@@ -225,13 +232,26 @@ class MainActivity : Activity() {
             setPadding(dp(4), 0, 0, dp(10))
         })
 
-        val yzKart = kart("Yapay zekâ çevirisi — en iyi kalite")
-        geminiDurum = yazi("", 13f, 600, YAZI).apply { setPadding(dp(4), 0, 0, dp(8)) }
-        yzKart.addView(geminiDurum)
-        ayarSatiri(yzKart, "Yapay zekâ çevirisi", { if (ayar.geminiAcik) "Açık" else "Kapalı" }) {
-            ayar.geminiAcik = !ayar.geminiAcik
+        // Çeviri modu: otomatik (varsayılan, kurulum yok) ya da yapay zekâ
+        val modKart = kart("Çeviri")
+        modKart.addView(yazi("Otomatik mod kurulum istemez: hazır oyun paketi ve çeviri belleği anında, yeni cümleler Google Çeviri ile (~0,3 sn) çevrilir. " +
+            "Çevrilen her cümle TV'ye kaydedilir; oynadıkça tekrar eden yazılar anında gelir.", 12f, 500, SOLUK).apply { setPadding(dp(4), 0, 0, dp(8)) })
+        ayarSatiri(modKart, "Çeviri modu", { if (ayar.cevirModu == 0) "Otomatik (hızlı)" else "Yapay zekâ" }) {
+            ayar.cevirModu += it
             geminiYaz()
         }
+        bellekYazi = yazi("", 12f, 600, LAVANTA).apply { setPadding(dp(4), dp(6), 0, dp(4)) }
+        modKart.addView(bellekYazi)
+        modKart.addView(eylemSatiri("Bu oyunun çeviri belleğini sil", "›") {
+            CeviriBellegi(this, ayar.oyunId).temizle()
+            bellekYazi?.text = "Çeviri belleği silindi (uygulamayı yeniden başlatınca geçerli olur)"
+        })
+        sag.addView(modKart)
+        bellekBilgisi()
+
+        val yzKart = kart("Yapay zekâ (isteğe bağlı, anahtar gerekir)")
+        geminiDurum = yazi("", 13f, 600, YAZI).apply { setPadding(dp(4), 0, 0, dp(8)) }
+        yzKart.addView(geminiDurum)
         lateinit var anahtarGirdiRef: android.widget.EditText
         lateinit var qrResim: ImageView
         lateinit var yzAciklama: TextView
@@ -379,7 +399,7 @@ class MainActivity : Activity() {
         val ad = if (ayar.yzSaglayici == 1) "Claude" else "Gemini"
         when {
             ayar.yzAnahtar.isEmpty() -> { d.text = "$ad anahtarı girilmedi • Şu an Google Çeviri kullanılıyor"; d.setTextColor(SOLUK) }
-            !ayar.geminiAcik -> { d.text = "Kapalı • Google Çeviri kullanılıyor"; d.setTextColor(SOLUK) }
+            ayar.cevirModu == 0 -> { d.text = "Anahtar kayıtlı • Kullanmak için yukarıdan 'Çeviri modu: Yapay zekâ' seçin"; d.setTextColor(SOLUK) }
             else -> { d.text = "Açık ✓  Altyazılar $ad ile çevriliyor (cevap gecikirse yedek çeviri gösterilir)"; d.setTextColor(YESIL) }
         }
     }

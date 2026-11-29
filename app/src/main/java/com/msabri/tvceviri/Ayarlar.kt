@@ -129,6 +129,11 @@ class Ayarlar(context: Context) {
         get() = if (yzSaglayici == 1) claudeAnahtar else geminiAnahtar
         set(v) { if (yzSaglayici == 1) claudeAnahtar = v else geminiAnahtar = v }
 
+    /** 0 = Otomatik (hazır paket + bellek + Google, kurulum gerekmez), 1 = Yapay zekâ (anahtar gerekir) */
+    var cevirModu: Int
+        get() = p.getInt("cevirModu", 0)
+        set(v) = p.edit().putInt("cevirModu", v.mod(2)).apply()
+
     var geminiAcik: Boolean
         get() = p.getBoolean("geminiAcik", true)
         set(v) = p.edit().putBoolean("geminiAcik", v).apply()

@@ -142,6 +142,17 @@ class CeviriService : Service() {
     /** Yapay zekâ çevirisine bağlam olarak verilen son İngilizce altyazılar */
     private val gecmis = ArrayDeque<String>()
     private val geminiOnbellek = LruCache<String, List<String>>(300)
+    private var bellek: CeviriBellegi? = null
+    private var bellekOyun = ""
+
+    /** Seçili oyunun kalıcı çeviri belleği (oyun değişirse yenisi yüklenir). */
+    private fun bellek(): CeviriBellegi {
+        val oyun = ayar.oyunId
+        val b = bellek
+        if (b != null && bellekOyun == oyun) return b
+        bellekOyun = oyun
+        return CeviriBellegi(this, oyun).also { it.yukle(); bellek = it }
+    }
     private var gosterilenUzunluk = 0
     private var yerinde: YerindeKatman? = null
     @Volatile private var sonSeritUst = 0
@@ -789,11 +800,19 @@ class CeviriService : Service() {
             val sozluk = profil.sozlukteBul(p) ?: OyunSozlugu.bul(p)
             if (sozluk != null) sabit[i] = sozluk else if (turkceGibi(p)) atla[i] = true
         }
+        val bel = bellek()
+        parcalar.forEachIndexed { i, (_, p) ->
+            if (sabit[i] == null && !atla[i]) {
+                val k = sadelestir(p)
+                // Yapay zekâyla daha önce çevrilmiş cümle: bellekten anında, yeniden sorma
+                if (bel.yapayZekayla(k)) sabit[i] = bel.bul(k)
+            }
+        }
         val yzListe = parcalar.indices.filter { sabit[it] == null && !atla[it] }
 
         val anahtar = ayar.yzAnahtar
         val claude = ayar.yzSaglayici == 1
-        val yzUygun = ayar.geminiAcik && anahtar.isNotEmpty() &&
+        val yzUygun = ayar.cevirModu == 1 && anahtar.isNotEmpty() &&
             (if (claude) ClaudeCeviri.kullanilabilir else GeminiCeviri.kullanilabilir) && yzListe.isNotEmpty()
 
         var hizli: Array<String?>? = null      // tamamlanınca dolu
@@ -824,7 +843,11 @@ class CeviriService : Service() {
                     val yeni = arrayOfNulls<String>(parcalar.size)
                     for (i in parcalar.indices) yeni[i] = sabit[i]
                     if (sonuc.size == yzListe.size) {
-                        yzListe.forEachIndexed { k, i -> yeni[i] = sonuc[k] }
+                        yzListe.forEachIndexed { k, i ->
+                            yeni[i] = sonuc[k]
+                            val kk = sadelestir(parcalar[i].second)
+                            if (kk.length >= 4) bel.ekle(kk, sonuc[k], yapayZeka = true)
+                        }
                     } else {
                         // Satır sayısı tutmadıysa yapay zekâ çıktısının tamamını ilk parçaya koy
                         yeni[yzListe[0]] = sonuc.joinToString("\n")
@@ -901,6 +924,9 @@ class CeviriService : Service() {
             }
         }
         val anahtar = "p:" + sadelestir(parca)
+        val kalici = sadelestir(parca)
+        // Kalıcı çeviri belleği: daha önce çevrilmiş cümle anında gelir
+        bellek().bul(kalici)?.let { sonuc(it); return }
         onbellek.get(anahtar)?.let { sonuc(if (it == ATLA) null else it); return }
         if (turkceGibi(parca)) { onbellek.put(anahtar, ATLA); sonuc(null); return }
         val c = cevirmen
@@ -926,7 +952,11 @@ class CeviriService : Service() {
         val cevirYap = {
             if (ayar.cevrimici && CevrimiciCeviri.kullanilabilir) {
                 CevrimiciCeviri.cevir(cumleDuzenle(parca)) { tr ->
-                    if (tr != null) { onbellek.put(anahtar, tr); sonuc(tr) } else cevrimdisi()
+                    if (tr != null) {
+                        onbellek.put(anahtar, tr)
+                        if (kalici.length >= 4) bellek().ekle(kalici, tr, yapayZeka = false)
+                        sonuc(tr)
+                    } else cevrimdisi()
                 }
             } else cevrimdisi()
         }
