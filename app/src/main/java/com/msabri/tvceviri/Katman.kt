@@ -121,8 +121,9 @@ class Katman(private val context: Context, private val ekranYukseklik: Int) {
     fun gorunurMu(): Boolean = kutu?.visibility == View.VISIBLE
 
     /** Taranan bölgeyi birkaç saniye yeşil çerçeveyle gösterir. */
-    fun cerceveGoster(ustYuzde: Int, altYuzde: Int) {
+    fun cerceveGoster(ustYuzde: Int, altYuzde: Int, solYuzde: Int = 0, sagYuzde: Int = 100) {
         cerceveGizle()
+        val ekranGenislik = context.resources.displayMetrics.widthPixels
         val yukseklik = ekranYukseklik * (altYuzde - ustYuzde) / 100
         val v = object : View(context) {
             private val boya = Paint().apply {
@@ -134,7 +135,9 @@ class Katman(private val context: Context, private val ekranYukseklik: Int) {
         }
         val lp = tabanParametre().apply {
             height = yukseklik
-            gravity = Gravity.TOP
+            width = ekranGenislik * (sagYuzde - solYuzde) / 100
+            gravity = Gravity.TOP or Gravity.START
+            x = ekranGenislik * solYuzde / 100
             y = ekranYukseklik * ustYuzde / 100
         }
         wm.addView(v, lp)
@@ -146,7 +149,35 @@ class Katman(private val context: Context, private val ekranYukseklik: Int) {
         cerceve = null
     }
 
+    private var tanilamaYazi: TextView? = null
+
+    /** Sol üstte küçük tanılama satırı (null: kaldır). */
+    fun tanilama(metin: String?) {
+        if (metin == null) {
+            tanilamaYazi?.let { runCatching { wm.removeView(it) } }
+            tanilamaYazi = null
+            return
+        }
+        val tv = tanilamaYazi ?: TextView(context).apply {
+            setTextColor(Color.rgb(0, 230, 118))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setBackgroundColor(Color.argb(190, 0, 0, 0))
+            setPadding(14, 6, 14, 8)
+            maxLines = 3
+            val lp = tabanParametre().apply {
+                width = WindowManager.LayoutParams.WRAP_CONTENT
+                gravity = Gravity.TOP or Gravity.START
+                x = 20; y = 20
+                flags = flags or WindowManager.LayoutParams.FLAG_SECURE
+            }
+            wm.addView(this, lp)
+            tanilamaYazi = this
+        }
+        tv.text = metin
+    }
+
     fun kaldir() {
+        tanilama(null)
         cerceveGizle()
         kutu?.let { runCatching { wm.removeView(it) } }
         kutu = null; turkce = null; orijinal = null

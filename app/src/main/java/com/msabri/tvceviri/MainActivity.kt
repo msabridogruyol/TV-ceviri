@@ -313,6 +313,11 @@ class MainActivity : Activity() {
         val rKart = kart("Okuma ayarları")
         ayarSatiri(rKart, "Bölge üst sınırı", { "%${ayar.bolgeUst}" }) { ayar.bolgeUst += it * 2 }
         ayarSatiri(rKart, "Bölge alt sınırı", { "%${ayar.bolgeAlt}" }) { ayar.bolgeAlt += it * 2 }
+        ayarSatiri(rKart, "Bölge sol sınırı", { "%${ayar.bolgeSol}" }) { ayar.bolgeSol += it * 2 }
+        ayarSatiri(rKart, "Bölge sağ sınırı", { "%${ayar.bolgeSag}" }) { ayar.bolgeSag += it * 2 }
+        ayarSatiri(rKart, "Tanılama modu", { if (ayar.tanilama) "Açık (alan + okunan metin)" else "Kapalı" }) {
+            ayar.tanilama = !ayar.tanilama
+        }
         ayarSatiri(rKart, "Tarama sıklığı", { "${ayar.aralikMs} ms" }) { ayar.aralikMs += it * 50 }
         ayarSatiri(rKart, "Çeviri kalitesi", { if (ayar.cevrimici) "Yüksek (internet)" else "Çevrimdışı" }) {
             ayar.cevrimici = !ayar.cevrimici

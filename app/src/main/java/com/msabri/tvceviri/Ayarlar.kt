@@ -14,6 +14,20 @@ class Ayarlar(context: Context) {
         get() = p.getInt("bolgeAlt", 96)
         set(v) = p.edit().putInt("bolgeAlt", v.coerceIn(bolgeUst + 6, 100)).apply()
 
+    /** Okunan alanın sol/sağ sınırı (% ekran genişliği) */
+    var bolgeSol: Int
+        get() = p.getInt("bolgeSol", 0)
+        set(v) = p.edit().putInt("bolgeSol", v.coerceIn(0, bolgeSag - 10)).apply()
+
+    var bolgeSag: Int
+        get() = p.getInt("bolgeSag", 100)
+        set(v) = p.edit().putInt("bolgeSag", v.coerceIn(bolgeSol + 10, 100)).apply()
+
+    /** Tanılama: okunan alan sürekli görünür, okunan metin ve süreler ekranda yazar */
+    var tanilama: Boolean
+        get() = p.getBoolean("tanilama", false)
+        set(v) = p.edit().putBoolean("tanilama", v).apply()
+
     var yaziBoyutu: Int
         get() = p.getInt("yaziBoyutu", 28)
         set(v) = p.edit().putInt("yaziBoyutu", v.coerceIn(14, 60)).apply()

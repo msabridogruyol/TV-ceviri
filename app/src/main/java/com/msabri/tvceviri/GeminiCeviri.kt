@@ -20,6 +20,7 @@ object GeminiCeviri {
     private val havuz = Executors.newSingleThreadExecutor()
     private val ana = Handler(Looper.getMainLooper())
     @Volatile private var modelSira = 0
+    @Volatile private var dusunmeAyari = true
     @Volatile private var bekleBitis = 0L
     @Volatile var sonHata: String? = null
         private set
@@ -44,7 +45,10 @@ object GeminiCeviri {
             .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", talimat))))
             .put("contents", JSONArray().put(JSONObject().put("role", "user")
                 .put("parts", JSONArray().put(JSONObject().put("text", icerik)))))
-            .put("generationConfig", JSONObject().put("temperature", 0.2).put("maxOutputTokens", 512))
+            .put("generationConfig", JSONObject().put("temperature", 0.2).put("maxOutputTokens", 512).apply {
+                // Çeviri için "düşünme" gereksiz ve gecikme yaratır: en aza indir
+                if (dusunmeAyari) put("thinkingConfig", JSONObject().put("thinkingLevel", "minimal"))
+            })
 
         while (modelSira < MODELLER.size) {
             val model = MODELLER[modelSira]
@@ -62,6 +66,12 @@ object GeminiCeviri {
                 val kod = b.responseCode
                 when {
                     kod == 404 -> { modelSira++; continue } // model adı yok: sıradakini dene
+                    kod == 400 && dusunmeAyari -> {
+                        // Model düşünme ayarını desteklemiyorsa ayarsız tekrar dene
+                        val hata = runCatching { b.errorStream?.bufferedReader()?.readText() }.getOrNull() ?: ""
+                        if (hata.contains("thinking", ignoreCase = true)) { dusunmeAyari = false; return istek(anahtar, profil, onceki, satirlar) }
+                        sonHata = "Gemini HTTP 400"; return null
+                    }
                     kod == 429 -> { bekleBitis = SystemClock.uptimeMillis() + 60_000; sonHata = "Gemini kotası doldu (1 dk bekleniyor)"; return null }
                     kod == 400 || kod == 401 || kod == 403 -> {
                         bekleBitis = SystemClock.uptimeMillis() + 10 * 60_000

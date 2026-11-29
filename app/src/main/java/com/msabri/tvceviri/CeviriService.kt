@@ -136,6 +136,9 @@ class CeviriService : Service() {
     private var sayfaKatman: MenuKatman? = null
     private var ceviriNesli = 0
     private var gosterimZamani = 0L
+    private var sonOkunan = ""
+    private var sonOcrSure = 0L
+    private var sonCeviriBilgi = ""
     /** Yapay zekâ çevirisine bağlam olarak verilen son İngilizce altyazılar */
     private val gecmis = ArrayDeque<String>()
     private val geminiOnbellek = LruCache<String, List<String>>(300)
@@ -187,7 +190,7 @@ class CeviriService : Service() {
 
         duraklatildi = false
         ayar = Ayarlar(this)
-        sonBolge = ayar.bolgeUst * 1000 + ayar.bolgeAlt
+        sonBolge = listOf(ayar.bolgeUst, ayar.bolgeAlt, ayar.bolgeSol, ayar.bolgeSag, if (ayar.tanilama) 1 else 0).hashCode()
         ekranOlcusu()
 
         try {
@@ -263,9 +266,12 @@ class CeviriService : Service() {
     }
 
     private fun cerceveyiGoster(sure: Long) {
+        katman?.cerceveGoster(ayar.bolgeUst, ayar.bolgeAlt, ayar.bolgeSol, ayar.bolgeSag)
+        // Tanılama modunda çerçeve sürekli görünür ve okumayı durdurmaz
+        if (ayar.tanilama) { cerceveBitis = 0L; tanilamaYaz(); return }
         cerceveBitis = SystemClock.uptimeMillis() + sure
-        katman?.cerceveGoster(ayar.bolgeUst, ayar.bolgeAlt)
         ana.postDelayed({
+            if (ayar.tanilama) return@postDelayed
             katman?.cerceveGizle()
             if (sonNormal.isEmpty() && modelHazir) katman?.gizle()
         }, sure)
@@ -276,9 +282,10 @@ class CeviriService : Service() {
         try {
             katman?.yenile(ayar)
             // Yeşil çerçeveyi yalnızca okuma bölgesi değiştiyse göster (renk vb. değişiminde değil)
-            val bolge = ayar.bolgeUst * 1000 + ayar.bolgeAlt
+            val bolge = listOf(ayar.bolgeUst, ayar.bolgeAlt, ayar.bolgeSol, ayar.bolgeSag, if (ayar.tanilama) 1 else 0).hashCode()
             if (bolge != sonBolge) {
                 sonBolge = bolge
+                if (!ayar.tanilama) { katman?.tanilama(null); katman?.cerceveGizle() }
                 cerceveyiGoster(3000)
                 oncekiImza = null // yeni bölge: yeniden oku
             }
@@ -483,7 +490,21 @@ class CeviriService : Service() {
         val (ust, yuk) = seritSinirlari()
         val serit = seritBitmapi(yuk)
         seritTuval!!.drawBitmap(tam, Rect(0, ust, yakalaG, ust + yuk), Rect(0, 0, yakalaG, yuk), null)
+        if (!sayfaKaresi) {
+            val (sol, sag) = yatay()
+            val siyah = android.graphics.Paint().apply { color = android.graphics.Color.BLACK }
+            if (sol > 0) seritTuval!!.drawRect(0f, 0f, sol.toFloat(), yuk.toFloat(), siyah)
+            if (sag < yakalaG) seritTuval!!.drawRect(sag.toFloat(), 0f, yakalaG.toFloat(), yuk.toFloat(), siyah)
+        }
         return serit
+    }
+
+    /** Okunacak yatay aralık (piksel): sol/sağ sınır ayarı. Sayfa çevirisinde tüm genişlik. */
+    private fun yatay(): Pair<Int, Int> {
+        if (sayfaKaresi) return 0 to yakalaG
+        val sol = (yakalaG * ayar.bolgeSol / 100).coerceIn(0, yakalaG - 16)
+        val sag = (yakalaG * ayar.bolgeSag / 100).coerceIn(sol + 16, yakalaG)
+        return sol to sag
     }
 
     private var griPiksel: IntArray? = null
@@ -501,13 +522,14 @@ class CeviriService : Service() {
         var piksel = griPiksel
         if (piksel == null || piksel.size != yakalaG * yuk) { piksel = IntArray(yakalaG * yuk); griPiksel = piksel }
         val satir = ByteArray(satirAdim)
+        val (solS, sagS) = yatay()
         for (j in 0 until yuk) {
             val kaynakSatir = (kirp.top + ust + j).coerceAtMost(kirp.bottom - 1)
             buf.position(kaynakSatir * satirAdim)
             buf.get(satir, 0, minOf(satirAdim, buf.remaining()))
             val o = j * yakalaG
             for (i in 0 until g) {
-                val v = satir[(kirp.left + i) * pikselAdim].toInt() and 0xff
+                val v = if (i < solS || i >= sagS) 0 else satir[(kirp.left + i) * pikselAdim].toInt() and 0xff
                 piksel[o + i] = (0xff shl 24) or (v shl 16) or (v shl 8) or v
             }
         }
@@ -543,7 +565,7 @@ class CeviriService : Service() {
                         .flatMap { it.lines }
                         .filter { it.boundingBox != null }
                         // Düşük güvenli (bulanık/parazit) satırları ele
-                        .filter { (runCatching { it.confidence }.getOrNull() ?: 1f) >= 0.45f }
+                        .filter { (runCatching { it.confidence }.getOrNull() ?: 1f) >= 0.30f }
                         .sortedWith(compareBy({ it.boundingBox!!.top }, { it.boundingBox!!.left }))
                         .map {
                             val k = it.boundingBox!!
@@ -655,11 +677,20 @@ class CeviriService : Service() {
         }
     }
 
+    private fun tanilamaYaz() {
+        if (!ayar.tanilama) return
+        katman?.tanilama(
+            "Okunan: ${sonOkunan.ifEmpty { "(yazı yok)" }.replace("\n", " / ").take(160)}\n" +
+                "Okuma: $sonOcrSure ms • $sonCeviriBilgi"
+        )
+    }
+
     private fun metinGeldi(satirlar: List<Satir>) {
         if (!calisiyor) return
         siyahSayac = 0
         val gruplar = grupla(satirlar)
         val metin = gruplar.joinToString("\n") { it.metin }
+        if (ayar.tanilama) { sonOkunan = metin; sonOcrSure = SystemClock.uptimeMillis() - sonOcrZamani; tanilamaYaz() }
         val simdi = SystemClock.uptimeMillis()
         if (metin.length < 3) {
             sonOcrBos = true
@@ -730,74 +761,105 @@ class CeviriService : Service() {
     /** PS5 modunda (ve konum "ekranın tepesi" değilse) çeviri orijinal altyazının yerinde gösterilir. */
     private fun yerindeMi() = ps5Modu && ayar.konum != 1
 
-    /** Grupları parça parça çevirip gösterir. Geç kalan (eski altyazıya ait) sonuçlar atılır. */
+    /**
+     * Grupları çevirip gösterir. Yapay zekâ açıksa:
+     *  • yapay zekâ ve hızlı çeviri AYNI ANDA başlar (sıralı bekleme yok)
+     *  • ekranda yalnızca yapay zekâ çevirisi görünür; 1,5 sn içinde gelmezse hızlı çeviri yedek olarak gösterilir
+     * Geç kalan (eski altyazıya ait) sonuçlar atılır.
+     */
     private fun cevir(gruplar: List<Grup>, normal: String) {
         val parcalar = ArrayList<Pair<Int, String>>() // (grup sırası, parça)
         gruplar.forEachIndexed { gi, g -> g.metin.split("\n").map { it.trim() }.filter { it.isNotEmpty() }.forEach { parcalar.add(gi to it) } }
         if (parcalar.isEmpty()) return
         val nesil = ++ceviriNesli
-        // Daha önce yapay zekâyla çevrilmişse doğrudan onu göster
+        val baslangic = SystemClock.uptimeMillis()
         geminiOnbellek.get(normal)?.let { hazir ->
-            if (hazir.size == parcalar.size) { goster(gruplar, parcalar, Array<String?>(hazir.size) { hazir[it] }, normal); return }
+            if (hazir.size == parcalar.size) {
+                goster(gruplar, parcalar, Array<String?>(hazir.size) { hazir[it] }, normal, "önbellek", baslangic); return
+            }
         }
-        // Bağlam geçmişi (sonuncusu şu anki altyazı)
         val ingilizce = parcalar.joinToString(" ") { it.second }
         if (gecmis.lastOrNull() != ingilizce) { gecmis.addLast(ingilizce); while (gecmis.size > 5) gecmis.removeFirst() }
+
+        // Sözlükten ya da zaten Türkçe olan parçalar yapay zekâya gönderilmez
+        val profil = OyunProfili.bul(ayar.oyunId)
+        val sabit = arrayOfNulls<String>(parcalar.size)
+        val atla = BooleanArray(parcalar.size)
+        parcalar.forEachIndexed { i, (_, p) ->
+            val sozluk = profil.sozlukteBul(p) ?: OyunSozlugu.bul(p)
+            if (sozluk != null) sabit[i] = sozluk else if (turkceGibi(p)) atla[i] = true
+        }
+        val yzListe = parcalar.indices.filter { sabit[it] == null && !atla[it] }
+
+        val anahtar = ayar.yzAnahtar
+        val claude = ayar.yzSaglayici == 1
+        val yzUygun = ayar.geminiAcik && anahtar.isNotEmpty() &&
+            (if (claude) ClaudeCeviri.kullanilabilir else GeminiCeviri.kullanilabilir) && yzListe.isNotEmpty()
+
+        var hizli: Array<String?>? = null      // tamamlanınca dolu
+        var yzSonuc: Array<String?>? = null
+        var yzBitti = !yzUygun
+        var yedekZamani = false                // 1,5 sn doldu mu
+        var gosterilen = ""                    // aynı sonucu iki kez çizme
+
+        fun dene() {
+            if (nesil != ceviriNesli || !calisiyor) return
+            val yz = yzSonuc
+            val h = hizli
+            when {
+                yz != null -> if (gosterilen != "yz") { gosterilen = "yz"; goster(gruplar, parcalar, yz, normal, if (claude) "Claude" else "Gemini", baslangic) }
+                h != null && (yzBitti || yedekZamani) -> if (gosterilen == "") {
+                    gosterilen = "hizli"; goster(gruplar, parcalar, h, normal, if (yzUygun) "yedek" else "hızlı", baslangic)
+                }
+            }
+        }
+
+        // 1) Yapay zekâ (hemen başlar)
+        if (yzUygun) {
+            val satirlar = yzListe.map { parcalar[it].second }
+            val baglam = gecmis.toList().dropLast(1)
+            val geri: (List<String>?) -> Unit = { sonuc ->
+                yzBitti = true
+                if (sonuc != null) {
+                    val yeni = arrayOfNulls<String>(parcalar.size)
+                    for (i in parcalar.indices) yeni[i] = sabit[i]
+                    if (sonuc.size == yzListe.size) {
+                        yzListe.forEachIndexed { k, i -> yeni[i] = sonuc[k] }
+                    } else {
+                        // Satır sayısı tutmadıysa yapay zekâ çıktısının tamamını ilk parçaya koy
+                        yeni[yzListe[0]] = sonuc.joinToString("\n")
+                    }
+                    yzSonuc = yeni
+                    if (yeni.indices.all { yeni[it] != null || atla[it] }) geminiOnbellek.put(normal, yeni.map { it ?: "" })
+                }
+                dene()
+            }
+            if (claude) ClaudeCeviri.cevir(anahtar, profil, baglam, satirlar, geri)
+            else GeminiCeviri.cevir(anahtar, profil, baglam, satirlar, geri)
+            ana.postDelayed({ yedekZamani = true; dene() }, 1500)
+        }
+
+        // 2) Hızlı çeviri (aynı anda; yapay zekâ yoksa asıl çeviri, varsa yedek)
         val sonuclar = arrayOfNulls<String>(parcalar.size)
         var biten = 0
         parcalar.forEachIndexed { i, (_, parca) ->
             tekCevir(parca) { tr ->
                 sonuclar[i] = tr
                 biten++
-                if (biten == parcalar.size && nesil == ceviriNesli && calisiyor) {
-                    // Yapay zekâ açıksa yalnızca onun çevirisi gösterilir; hızlı çeviri sadece yedektir
-                    // (yapay zekâ 2,5 sn içinde cevap vermezse ya da hata verirse gösterilir).
-                    if (!yapayZekaylaCevir(gruplar, parcalar, sonuclar, normal, nesil)) {
-                        goster(gruplar, parcalar, sonuclar, normal)
-                    }
-                }
+                if (biten == parcalar.size) { hizli = sonuclar; dene() }
             }
         }
     }
 
-    /** Yapay zekâ çevirisi başlatıldıysa true döner (hızlı çeviri bekletilir). */
-    private fun yapayZekaylaCevir(
-        gruplar: List<Grup>, parcalar: List<Pair<Int, String>>, hizli: Array<String?>, normal: String, nesil: Int
-    ): Boolean {
-        val anahtar = ayar.yzAnahtar
-        val claude = ayar.yzSaglayici == 1
-        val uygun = if (claude) ClaudeCeviri.kullanilabilir else GeminiCeviri.kullanilabilir
-        if (!ayar.geminiAcik || anahtar.isEmpty() || !uygun) return false
-        val cevrilecekler = parcalar.indices.filter { hizli[it] != null }
-        if (cevrilecekler.isEmpty()) return false
-        val satirlar = cevrilecekler.map { parcalar[it].second }
-        val baglam = gecmis.toList().dropLast(1)
-        var bitti = false
-        // Yedek: yapay zekâ gecikirse hızlı çeviriyi göster
-        ana.postDelayed({
-            if (!bitti && nesil == ceviriNesli && normal == sonNormal) goster(gruplar, parcalar, hizli, normal)
-        }, 2500)
-        val geriDonus: (List<String>?) -> Unit = { sonuc ->
-            bitti = true
-            if (calisiyor && nesil == ceviriNesli && normal == sonNormal) {
-                if (sonuc == null) {
-                    goster(gruplar, parcalar, hizli, normal) // hata: hızlı çeviri
-                } else {
-                    val yeni = hizli.copyOf()
-                    cevrilecekler.forEachIndexed { k, i -> yeni[i] = sonuc[k] }
-                    if (yeni.all { it != null }) geminiOnbellek.put(normal, yeni.map { it!! })
-                    goster(gruplar, parcalar, yeni, normal)
-                }
-            }
-        }
-        val profil = OyunProfili.bul(ayar.oyunId)
-        if (claude) ClaudeCeviri.cevir(anahtar, profil, baglam, satirlar, geriDonus)
-        else GeminiCeviri.cevir(anahtar, profil, baglam, satirlar, geriDonus)
-        return true
-    }
-
-    private fun goster(gruplar: List<Grup>, parcalar: List<Pair<Int, String>>, sonuclar: Array<String?>, normal: String) {
+    private fun goster(
+        gruplar: List<Grup>, parcalar: List<Pair<Int, String>>, sonuclar: Array<String?>, normal: String,
+        kaynak: String = "", baslangic: Long = 0L
+    ) {
         if (normal != sonNormal || duraklatildi || sayfaGosteriliyor) return
+        if (ayar.tanilama && baslangic > 0) {
+            sonCeviriBilgi = "Çeviri: $kaynak, ${SystemClock.uptimeMillis() - baslangic} ms"
+            tanilamaYaz()
+        }
         val grupCeviri = gruplar.indices.map { gi ->
             parcalar.indices.filter { parcalar[it].first == gi }.mapNotNull { sonuclar[it] }.joinToString("\n")
         }
