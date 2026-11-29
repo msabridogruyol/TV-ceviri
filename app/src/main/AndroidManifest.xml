@@ -14,7 +14,7 @@
         android:name=".Uygulama"
         android:allowBackup="false"
         android:banner="@drawable/banner"
-        android:icon="@drawable/ikon"
+        android:icon="@drawable/uygulama_ikon"
         android:label="@string/app_name"
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
 

@@ -122,8 +122,35 @@ class MainActivity : Activity() {
                 "PS5 (HDMI) desteği bir sonraki sürümde gelecek."
         })
 
-        setContentView(ScrollView(this).apply { addView(kok) })
-        baslat.requestFocus()
+        kok.addView(TextView(this).apply {
+            text = "Mustafa Sabri Doğruyol tarafından yapılmıştır  •  İyi Oyunlar! 🎮"
+            textSize = 16f
+            setTextColor(Color.rgb(255, 235, 59))
+            gravity = Gravity.CENTER
+            setPadding(0, 36, 0, 8)
+        })
+
+        val ayarEkrani = ScrollView(this).apply { addView(kok) }
+        if (savedInstanceState == null) {
+            // Açılış ekranı: 2 sn ya da herhangi bir tuşa basılınca ayarlara geç
+            val acilis = acilisEkrani()
+            setContentView(acilis)
+            var gecildi = false
+            val gec = {
+                if (!gecildi && !isFinishing) {
+                    gecildi = true
+                    setContentView(ayarEkrani)
+                    baslat.requestFocus()
+                }
+            }
+            acilis.isFocusable = true
+            acilis.requestFocus()
+            acilis.setOnKeyListener { _, _, olay -> if (olay.action == KeyEvent.ACTION_UP) gec(); true }
+            acilis.postDelayed({ gec() }, 2000)
+        } else {
+            setContentView(ayarEkrani)
+            baslat.requestFocus()
+        }
 
         if (Build.VERSION.SDK_INT >= 33) {
             requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7)
@@ -144,6 +171,43 @@ class MainActivity : Activity() {
         }
         val hata = Uygulama.sonHata(this)
         hataYazisi?.text = if (hata.isNullOrEmpty()) "" else "Son sorun (fotoğrafını çekip gönderin):\n$hata"
+    }
+
+    private fun acilisEkrani(): View {
+        val kutu = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.rgb(13, 71, 161), Color.rgb(21, 101, 192), Color.rgb(10, 40, 90))
+            )
+        }
+        val yogunluk = resources.displayMetrics.density
+        kutu.addView(android.widget.ImageView(this).apply {
+            setImageResource(R.drawable.acilis_logo)
+            layoutParams = LinearLayout.LayoutParams((220 * yogunluk).toInt(), (220 * yogunluk).toInt())
+        })
+        kutu.addView(TextView(this).apply {
+            text = "TV Çeviri"
+            textSize = 52f
+            setTextColor(Color.WHITE)
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+        })
+        kutu.addView(TextView(this).apply {
+            text = "İyi Oyunlar! 🎮"
+            textSize = 30f
+            setTextColor(Color.rgb(255, 235, 59))
+            gravity = Gravity.CENTER
+            setPadding(0, 12, 0, 40)
+        })
+        kutu.addView(TextView(this).apply {
+            text = "Mustafa Sabri Doğruyol tarafından yapılmıştır"
+            textSize = 18f
+            setTextColor(Color.rgb(200, 215, 240))
+            gravity = Gravity.CENTER
+        })
+        return kutu
     }
 
     private fun baslik(kok: LinearLayout, yazi: String) {

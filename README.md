@@ -1,5 +1,7 @@
 # TV Çeviri
 
+*Mustafa Sabri Doğruyol tarafından yapılmıştır — İyi Oyunlar!*
+
 Google TV / Android TV için ücretsiz, anlık altyazı çevirmeni. Ekrandaki İngilizce altyazıyı okur (OCR),
 cihaz üzerinde Türkçeye çevirir ve ekranın üstünde altyazı şeridi olarak gösterir. İnternet yalnızca
 ilk açılışta Türkçe dil paketini (~30 MB) indirmek için gerekir.
