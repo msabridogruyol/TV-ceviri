@@ -4,6 +4,8 @@ import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
 import android.media.projection.MediaProjectionManager
@@ -11,156 +13,66 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.text.TextUtils
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
-import android.widget.Button
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 
-/** Kumandayla kullanılan ana ekran: başlat/durdur ve ayarlar. ◀ ▶ tuşlarıyla değer değişir. */
+/**
+ * Kumandayla kullanılan ana ekran. İki sütun:
+ *  sol  = durum, başlat/durdur, kısayol, önizleme
+ *  sağ  = görünüm ve okuma ayarları (◀ ▶ ile değişir; Geri tuşu sola döner)
+ */
 class MainActivity : Activity() {
 
     companion object {
         /** Kumanda kısayolu, çeviri kapalıyken uygulamayı açıp doğrudan başlatmak için kullanır */
         const val EK_OTOMATIK_BASLAT = "otomatik_baslat"
+
+        private val ZEMIN1 = Color.rgb(15, 10, 40)
+        private val ZEMIN2 = Color.rgb(12, 30, 60)
+        private val MOR = Color.rgb(124, 58, 237)
+        private val MAVI = Color.rgb(37, 99, 235)
+        private val TURKUAZ = Color.rgb(6, 182, 212)
+        private val PEMBE = Color.rgb(236, 72, 153)
+        private val YAZI = Color.WHITE
+        private val SOLUK = Color.rgb(165, 170, 200)
+        private val LAVANTA = Color.rgb(196, 181, 253)
+        private val YESIL = Color.rgb(52, 211, 153)
+        private val KIRMIZI = Color.rgb(248, 113, 113)
+        private val SARI = Color.rgb(251, 191, 36)
     }
 
     private val IZIN_KODU = 42
     private lateinit var ayar: Ayarlar
-    private lateinit var durum: TextView
+    private var font: Typeface? = null
+    private val yog by lazy { resources.displayMetrics.density }
+
+    private lateinit var durumCip: TextView
+    private lateinit var izinYazisi: TextView
+    private lateinit var baslatBtn: View
     private var hataYazisi: TextView? = null
     private var kisayolDurum: TextView? = null
-    private var tusButonu: Button? = null
+    private var tusDeger: TextView? = null
     private var tusOgreniliyor = false
-    private val ayarSatirlari = mutableListOf<Pair<Button, () -> String>>()
+    private var onizleme: TextView? = null
+    private lateinit var sagSutun: ScrollView
+    private val ayarDegerleri = mutableListOf<Pair<TextView, () -> String>>()
+
+    // ------------------------------------------------------------------ Kurulum
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ayar = Ayarlar(this)
+        font = runCatching { resources.getFont(R.font.montserrat) }.getOrNull()
 
-        val kok = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(80, 48, 80, 48)
-            setBackgroundColor(Color.rgb(16, 22, 34))
-        }
-        kok.addView(TextView(this).apply {
-            text = "TV Çeviri"
-            textSize = 34f
-            setTextColor(Color.WHITE)
-        })
-        durum = TextView(this).apply {
-            textSize = 18f
-            setTextColor(Color.rgb(176, 190, 210))
-            setPadding(0, 8, 0, 24)
-        }
-        kok.addView(durum)
-
-        val baslat = buton("▶  Çeviriyi başlat") { baslat() }
-        kok.addView(baslat)
-        kok.addView(buton("■  Durdur") {
-            startService(Intent(this, CeviriService::class.java).setAction(CeviriService.EYLEM_DURDUR))
-            durum.postDelayed({ durumYaz() }, 400)
-        })
-
-        // ---------------- Kumanda kısayolu
-        baslik(kok, "Kumanda kısayolu")
-        kisayolDurum = TextView(this).apply {
-            textSize = 16f
-            setTextColor(Color.rgb(176, 190, 210))
-            setPadding(0, 0, 0, 10)
-        }
-        kok.addView(kisayolDurum)
-        kok.addView(buton("⚙  Kısayolu etkinleştir (Erişilebilirlik ayarlarını açar)") {
-            try {
-                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-            } catch (e: Exception) {
-                durum.text = "Ayarlar açılamadı. Ayarlar → Sistem → Erişilebilirlik → TV Çeviri kumanda kısayolu → Açık"
-            }
-        })
-        tusButonu = buton("") {
-            tusOgreniliyor = true
-            tusButonu?.text = "▶  Şimdi kumandada kullanmak istediğiniz tuşa basın…  (iptal: Geri)"
-        }
-        kok.addView(tusButonu)
-        kisayolYaz()
-
-        // ---------------- Görünüm (canlı önizlemeli)
-        baslik(kok, "Altyazı görünümü  (seçip ◀ ▶ ile değiştirin, önizleme anında güncellenir)")
-        onizlemeKur(kok)
-        ayarSatiri(kok, { "Yazı boyutu: ${ayar.yaziBoyutu}" }) { ayar.yaziBoyutu += it * 2 }
-        ayarSatiri(kok, { "Yazı rengi: ${Gorunum.renkAdi(ayar)}" }) { ayar.yaziRengi += it }
-        ayarSatiri(kok, { "Yazı kalınlığı: " + if (ayar.kalinYazi) "Kalın" else "Normal" }) {
-            ayar.kalinYazi = !ayar.kalinYazi
-        }
-        ayarSatiri(kok, { "Arka plan rengi: ${Gorunum.arkaAdi(ayar)}" }) { ayar.arkaRengi += it }
-        ayarSatiri(kok, {
-            "Arka plan opaklığı: %${ayar.arkaOpaklik}" + when (ayar.arkaOpaklik) {
-                0 -> "  (tamamen saydam)"; 100 -> "  (tamamen dolu)"; else -> ""
-            }
-        }) { ayar.arkaOpaklik += it * 10 }
-        ayarSatiri(kok, { "Yazı gölgesi/kenarı: " + if (ayar.golge) "Açık" else "Kapalı" }) {
-            ayar.golge = !ayar.golge
-        }
-        ayarSatiri(kok, { "En fazla satır: ${ayar.maksSatir}" }) { ayar.maksSatir += it }
-        ayarSatiri(kok, { "Şerit genişliği: ekranın %${ayar.seritGenislik}'i" }) { ayar.seritGenislik += it * 5 }
-        ayarSatiri(kok, {
-            "Çeviri konumu: " + if (ayar.konum == 0) "altyazının hemen üstü" else "ekranın tepesi"
-        }) { ayar.konum += it }
-        ayarSatiri(kok, { "İngilizce aslını da göster: " + if (ayar.orijinaliGoster) "Açık" else "Kapalı" }) {
-            ayar.orijinaliGoster = !ayar.orijinaliGoster
-        }
-        kok.addView(buton("↺  Görünümü varsayılana döndür") {
-            ayar.yaziBoyutu = 28; ayar.yaziRengi = 0; ayar.kalinYazi = true; ayar.arkaRengi = 0
-            ayar.arkaOpaklik = 75; ayar.golge = true; ayar.maksSatir = 3; ayar.seritGenislik = 80
-            ayar.konum = 0; ayar.orijinaliGoster = false
-            ayarSatirlari.forEach { (b, m) -> b.text = "◀  " + m() + "  ▶" }
-            ayarDegisti()
-        })
-
-        // ---------------- Okuma
-        baslik(kok, "Okuma ayarları")
-        ayarSatiri(kok, { "Altyazı bölgesi üst sınırı: ekranın %${ayar.bolgeUst}'i" }) { ayar.bolgeUst += it * 2 }
-        ayarSatiri(kok, { "Altyazı bölgesi alt sınırı: ekranın %${ayar.bolgeAlt}'i" }) { ayar.bolgeAlt += it * 2 }
-        ayarSatiri(kok, { "Tarama sıklığı: ${ayar.aralikMs} ms  (kısa = hızlı tepki, uzun = TV daha rahat)" }) {
-            ayar.aralikMs += it * 50
-        }
-        ayarSatiri(kok, {
-            "Okuma netliği: " + if (ayar.netlik == 0) "Hızlı (önerilen)" else "Net (küçük altyazılar için, TV'yi biraz daha yorar)"
-        }) { ayar.netlik += it }
-        ayarSatiri(kok, {
-            "Harf harf yazılan altyazıda bitmesini bekle: " + if (ayar.bekleOturmasini) "Açık" else "Kapalı"
-        }) { ayar.bekleOturmasini = !ayar.bekleOturmasini }
-
-        hataYazisi = TextView(this).apply {
-            textSize = 15f
-            setTextColor(Color.rgb(255, 138, 128))
-            setPadding(0, 24, 0, 0)
-        }
-        kok.addView(hataYazisi)
-
-        kok.addView(TextView(this).apply {
-            textSize = 16f
-            setTextColor(Color.rgb(150, 165, 185))
-            setPadding(0, 28, 0, 0)
-            text = "Kullanım: Başlat'a basın, ekran kaydına izin verin, sonra YouTube veya oyununuza geçin. " +
-                "Başlangıçta 5 saniye yeşil çerçeve, okunan bölgeyi gösterir; altyazı çerçevenin içinde kalmalı. " +
-                "Bölge, yazı boyutu ve konum ayarları çalışırken de anında uygulanır; " +
-                "netlik ayarı için Durdur → Başlat yapın.\n" +
-                "Not: Netflix, Disney+ gibi şifreli uygulamalar ekran kaydına izin vermez. " +
-                "PS5 (HDMI) desteği bir sonraki sürümde gelecek."
-        })
-
-        kok.addView(TextView(this).apply {
-            text = "Mustafa Sabri Doğruyol tarafından yapılmıştır  •  İyi Oyunlar! 🎮"
-            textSize = 16f
-            setTextColor(Color.rgb(255, 235, 59))
-            gravity = Gravity.CENTER
-            setPadding(0, 36, 0, 8)
-        })
-
-        val ayarEkrani = ScrollView(this).apply { addView(kok) }
+        val ayarEkrani = anaEkran()
         val otomatik = intent?.getBooleanExtra(EK_OTOMATIK_BASLAT, false) == true
         if (savedInstanceState == null && !otomatik) {
             // Açılış ekranı: 2 sn ya da herhangi bir tuşa basılınca ayarlara geç
@@ -171,17 +83,17 @@ class MainActivity : Activity() {
                 if (!gecildi && !isFinishing) {
                     gecildi = true
                     setContentView(ayarEkrani)
-                    baslat.requestFocus()
+                    baslatBtn.requestFocus()
                 }
             }
             acilis.isFocusable = true
             acilis.requestFocus()
             acilis.setOnKeyListener { _, _, olay -> if (olay.action == KeyEvent.ACTION_UP) gec(); true }
-            acilis.postDelayed({ gec() }, 2000)
+            acilis.postDelayed({ gec() }, 2200)
         } else {
             setContentView(ayarEkrani)
-            baslat.requestFocus()
-            if (otomatik) baslat.post { baslat() }
+            baslatBtn.requestFocus()
+            if (otomatik) baslatBtn.post { baslat() }
         }
 
         if (Build.VERSION.SDK_INT >= 33) {
@@ -191,145 +103,340 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        durumYaz()
+        if (::durumCip.isInitialized) durumYaz()
     }
 
-    override fun onNewIntent(intent: Intent?) {
-        super.onNewIntent(intent)
-        if (intent?.getBooleanExtra(EK_OTOMATIK_BASLAT, false) == true && !CeviriService.calisiyor) {
-            durum.post { baslat() }
+    private fun anaEkran(): View {
+        val kok = FrameLayout(this).apply { background = zemin() }
+        val satir = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(40), dp(28), dp(40), dp(20))
         }
-    }
+        kok.addView(satir, FrameLayout.LayoutParams(-1, -1))
 
-    /** "Tuşu öğret": bir sonraki tuşu kısayol olarak kaydet. */
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (!tusOgreniliyor) return super.dispatchKeyEvent(event)
-        val kod = event.keyCode
-        val yasak = kod == KeyEvent.KEYCODE_DPAD_UP || kod == KeyEvent.KEYCODE_DPAD_DOWN ||
-            kod == KeyEvent.KEYCODE_DPAD_LEFT || kod == KeyEvent.KEYCODE_DPAD_RIGHT ||
-            kod == KeyEvent.KEYCODE_DPAD_CENTER || kod == KeyEvent.KEYCODE_ENTER ||
-            kod == KeyEvent.KEYCODE_HOME || kod == KeyEvent.KEYCODE_POWER ||
-            kod == KeyEvent.KEYCODE_VOLUME_UP || kod == KeyEvent.KEYCODE_VOLUME_DOWN
-        if (event.action == KeyEvent.ACTION_UP) {
-            if (kod == KeyEvent.KEYCODE_BACK) {
-                tusOgreniliyor = false
-            } else if (yasak) {
-                tusButonu?.text = "▶  Bu tuş kullanılamaz (yön/OK/ses). Başka bir tuşa basın…  (iptal: Geri)"
-                return true
-            } else {
-                ayar.kisayolTus = kod
-                tusOgreniliyor = false
+        // ---------------- SOL SÜTUN
+        val sol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, dp(14), 0) }
+        sol.addView(ustBaslik())
+
+        val durumKart = kart()
+        durumCip = yazi("", 15f, 700, YAZI).apply { setPadding(dp(14), dp(6), dp(14), dp(6)) }
+        durumKart.addView(durumCip, LinearLayout.LayoutParams(-2, -2))
+        izinYazisi = yazi("", 13f, 500, SOLUK).apply { setPadding(0, dp(8), 0, 0) }
+        durumKart.addView(izinYazisi)
+
+        val dugmeler = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(14), 0, 0) }
+        baslatBtn = dugme("▶  Çeviriyi başlat", birincil = true) { baslat() }
+        dugmeler.addView(baslatBtn, LinearLayout.LayoutParams(0, -2, 1.4f).apply { rightMargin = dp(10) })
+        dugmeler.addView(dugme("■  Durdur", birincil = false) {
+            startService(Intent(this, CeviriService::class.java).setAction(CeviriService.EYLEM_DURDUR))
+            durumCip.postDelayed({ durumYaz() }, 400)
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        durumKart.addView(dugmeler)
+        sol.addView(durumKart)
+
+        // Kumanda kısayolu
+        val kKart = kart("Kumanda kısayolu")
+        kisayolDurum = yazi("", 13f, 500, SOLUK).apply { setPadding(0, 0, 0, dp(8)) }
+        kKart.addView(kisayolDurum)
+        kKart.addView(eylemSatiri("Kısayolu etkinleştir", "Ayarları aç  ›") {
+            try {
+                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            } catch (e: Exception) {
+                izinYazisi.text = "Ayarlar açılamadı: Ayarlar → Sistem → Erişilebilirlik → TV Çeviri kumanda kısayolu"
             }
-            kisayolYaz()
+        })
+        val tusSatir = eylemSatiri("Kısayol tuşu", "") {
+            tusOgreniliyor = true
+            tusDeger?.text = "Bir tuşa basın…"
         }
-        return true
+        tusDeger = tusSatir.getChildAt(1) as TextView
+        kKart.addView(tusSatir)
+        sol.addView(kKart)
+
+        // Önizleme
+        val oKart = kart("Önizleme")
+        oKart.addView(onizlemeKutusu())
+        sol.addView(oKart)
+
+        hataYazisi = yazi("", 12f, 500, KIRMIZI).apply { setPadding(dp(4), dp(10), 0, 0) }
+        sol.addView(hataYazisi)
+        sol.addView(yazi("Mustafa Sabri Doğruyol tarafından yapılmıştır  •  İyi Oyunlar! 🎮", 12f, 600, LAVANTA).apply {
+            setPadding(dp(4), dp(14), 0, dp(8))
+        })
+
+        satir.addView(ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false
+            addView(sol)
+        }, LinearLayout.LayoutParams(0, -1, 0.44f))
+
+        // ---------------- SAĞ SÜTUN
+        val sag = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), 0, 0, 0) }
+        sag.addView(yazi("Ayarlar", 22f, 800, YAZI).apply { setPadding(dp(4), dp(6), 0, dp(2)) })
+        sag.addView(yazi("Seçip ◀ ▶ ile değiştirin  •  Geri tuşu sol tarafa döner", 12f, 500, SOLUK).apply {
+            setPadding(dp(4), 0, 0, dp(10))
+        })
+
+        val gKart = kart("Altyazı görünümü")
+        ayarSatiri(gKart, "Yazı boyutu", { "${ayar.yaziBoyutu}" }) { ayar.yaziBoyutu += it * 2 }
+        ayarSatiri(gKart, "Yazı rengi", { Gorunum.renkAdi(ayar) }) { ayar.yaziRengi += it }
+        ayarSatiri(gKart, "Yazı kalınlığı", { if (ayar.kalinYazi) "Kalın" else "Normal" }) { ayar.kalinYazi = !ayar.kalinYazi }
+        ayarSatiri(gKart, "Arka plan rengi", { Gorunum.arkaAdi(ayar) }) { ayar.arkaRengi += it }
+        ayarSatiri(gKart, "Arka plan opaklığı", { "%${ayar.arkaOpaklik}" }) { ayar.arkaOpaklik += it * 10 }
+        ayarSatiri(gKart, "Yazı gölgesi", { if (ayar.golge) "Açık" else "Kapalı" }) { ayar.golge = !ayar.golge }
+        ayarSatiri(gKart, "En fazla satır", { "${ayar.maksSatir}" }) { ayar.maksSatir += it }
+        ayarSatiri(gKart, "Şerit genişliği", { "%${ayar.seritGenislik}" }) { ayar.seritGenislik += it * 5 }
+        ayarSatiri(gKart, "Çeviri konumu", { if (ayar.konum == 0) "Altyazının üstü" else "Ekranın tepesi" }) { ayar.konum += it }
+        ayarSatiri(gKart, "İngilizce aslı", { if (ayar.orijinaliGoster) "Göster" else "Gizle" }) {
+            ayar.orijinaliGoster = !ayar.orijinaliGoster
+        }
+        gKart.addView(eylemSatiri("Görünümü sıfırla", "↺") {
+            ayar.yaziBoyutu = 28; ayar.yaziRengi = 0; ayar.kalinYazi = true; ayar.arkaRengi = 0
+            ayar.arkaOpaklik = 75; ayar.golge = true; ayar.maksSatir = 3; ayar.seritGenislik = 80
+            ayar.konum = 0; ayar.orijinaliGoster = false
+            ayarDegerleri.forEach { (tv, m) -> tv.text = "‹  ${m()}  ›" }
+            ayarDegisti()
+        })
+        sag.addView(gKart)
+
+        val rKart = kart("Okuma ayarları")
+        ayarSatiri(rKart, "Bölge üst sınırı", { "%${ayar.bolgeUst}" }) { ayar.bolgeUst += it * 2 }
+        ayarSatiri(rKart, "Bölge alt sınırı", { "%${ayar.bolgeAlt}" }) { ayar.bolgeAlt += it * 2 }
+        ayarSatiri(rKart, "Tarama sıklığı", { "${ayar.aralikMs} ms" }) { ayar.aralikMs += it * 50 }
+        ayarSatiri(rKart, "Okuma netliği", { if (ayar.netlik == 0) "Hızlı" else "Net" }) { ayar.netlik += it }
+        ayarSatiri(rKart, "Harf harf altyazıyı bekle", { if (ayar.bekleOturmasini) "Açık" else "Kapalı" }) {
+            ayar.bekleOturmasini = !ayar.bekleOturmasini
+        }
+        rKart.addView(yazi(
+            "Başlatınca 5 sn yeşil çerçeve okunan bölgeyi gösterir; altyazı içinde kalmalı. " +
+                "Netlik değişikliği için Durdur → Başlat. Netflix/Disney+ gibi korumalı uygulamalar okunamaz; " +
+                "PS5 (HDMI) desteği sonraki sürümde.",
+            12f, 500, SOLUK
+        ).apply { setPadding(dp(4), dp(10), dp(4), 0) })
+        sag.addView(rKart)
+
+        sagSutun = ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false
+            addView(sag)
+        }
+        satir.addView(sagSutun, LinearLayout.LayoutParams(0, -1, 0.56f))
+
+        durumYaz()
+        return kok
     }
 
-    private fun kisayolYaz() {
-        val etkin = KisayolService.etkinMi(this)
-        kisayolDurum?.text = if (etkin)
-            "Etkin ✓  Herhangi bir uygulamada ${KisayolService.tusAdi(ayar.kisayolTus)}'a basınca çeviri açılır/kapanır."
-        else
-            "Kapalı ✗  Etkinleştirmek için alttaki düğme → 'TV Çeviri kumanda kısayolu' → Açık."
-        tusButonu?.text = "⌨  Kısayol tuşu: ${KisayolService.tusAdi(ayar.kisayolTus)}  (değiştirmek için OK)"
+    // ------------------------------------------------------------------ Bileşenler
+
+    private fun dp(v: Int) = (v * yog).toInt()
+
+    private fun yazi(metin: String, sp: Float, agirlik: Int, renk: Int) = TextView(this).apply {
+        text = metin
+        textSize = sp
+        setTextColor(renk)
+        font?.let { typeface = it }
+        setFontVariationSettings("'wght' $agirlik")
     }
 
-    private fun durumYaz() {
-        kisayolYaz()
-        val katmanIzni = Settings.canDrawOverlays(this)
-        durum.text = buildString {
-            append(
-                when {
-                    CeviriService.calisiyor && CeviriService.duraklatildi -> "Durum: DURAKLATILDI (kısayol tuşuyla açın)"
-                    CeviriService.calisiyor -> "Durum: ÇALIŞIYOR"
-                    else -> "Durum: durduruldu"
+    private fun zemin(): Drawable = GradientDrawable(
+        GradientDrawable.Orientation.TL_BR, intArrayOf(ZEMIN1, Color.rgb(30, 27, 75), ZEMIN2)
+    )
+
+    private fun ustBaslik(): View {
+        val l = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(4), 0, 0, dp(14))
+        }
+        l.addView(ImageView(this).apply { setImageResource(R.drawable.uygulama_ikon) },
+            LinearLayout.LayoutParams(dp(52), dp(52)))
+        val t = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), 0, 0, 0) }
+        t.addView(yazi("TV Çeviri", 26f, 800, YAZI))
+        t.addView(yazi("Anlık Türkçe Altyazı", 13f, 600, LAVANTA))
+        l.addView(t)
+        return l
+    }
+
+    private fun kart(baslik: String? = null): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(18), dp(14), dp(18), dp(14))
+        background = GradientDrawable().apply {
+            cornerRadius = dp(20).toFloat()
+            setColor(Color.argb(22, 255, 255, 255))
+            setStroke(dp(1), Color.argb(34, 255, 255, 255))
+        }
+        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) }
+        if (baslik != null) addView(yazi(baslik, 15f, 700, LAVANTA).apply { setPadding(dp(2), 0, 0, dp(8)) })
+    }
+
+    /** Odaklanınca mor-turkuaz parlayan kenar. */
+    private fun odakArkaPlan(yaricap: Float, normalRenk: Int): StateListDrawable {
+        val odak = GradientDrawable(
+            GradientDrawable.Orientation.LEFT_RIGHT,
+            intArrayOf(Color.argb(90, 124, 58, 237), Color.argb(70, 6, 182, 212))
+        ).apply {
+            cornerRadius = yaricap
+            setStroke(dp(2), Color.rgb(167, 139, 250))
+        }
+        val normal = GradientDrawable().apply { cornerRadius = yaricap; setColor(normalRenk) }
+        return StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_focused), odak)
+            addState(intArrayOf(android.R.attr.state_pressed), odak)
+            addState(intArrayOf(), normal)
+        }
+    }
+
+    private fun dugme(metin: String, birincil: Boolean, tikla: () -> Unit): TextView =
+        yazi(metin, 16f, 700, YAZI).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(16), dp(13), dp(16), dp(13))
+            isFocusable = true
+            isClickable = true
+            background = if (birincil) {
+                val r = dp(14).toFloat()
+                val odak = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(PEMBE, MOR, TURKUAZ)).apply {
+                    cornerRadius = r; setStroke(dp(2), Color.WHITE)
                 }
-            )
-            append("   •   Ekran üstünde gösterme izni: ")
-            append(if (katmanIzni) "var ✓" else "YOK ✗")
+                val normal = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(MOR, MAVI)).apply {
+                    cornerRadius = r
+                }
+                StateListDrawable().apply {
+                    addState(intArrayOf(android.R.attr.state_focused), odak)
+                    addState(intArrayOf(), normal)
+                }
+            } else odakArkaPlan(dp(14).toFloat(), Color.argb(40, 255, 255, 255))
+            setOnClickListener { tikla() }
         }
-        val hata = Uygulama.sonHata(this)
-        hataYazisi?.text = if (hata.isNullOrEmpty()) "" else "Son sorun (fotoğrafını çekip gönderin):\n$hata"
+
+    /** Etiket + sağda değer; OK ile çalışan satır. */
+    private fun eylemSatiri(etiket: String, deger: String, tikla: () -> Unit): LinearLayout =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(11), dp(14), dp(11))
+            isFocusable = true
+            isClickable = true
+            background = odakArkaPlan(dp(12).toFloat(), Color.TRANSPARENT)
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(4) }
+            addView(yazi(etiket, 15f, 600, YAZI), LinearLayout.LayoutParams(0, -2, 1f))
+            addView(yazi(deger, 14f, 700, LAVANTA).apply { gravity = Gravity.END })
+            setOnClickListener { tikla() }
+        }
+
+    /** Etiket + ‹ değer › ; ◀ ▶ ve OK ile değişen ayar satırı. */
+    private fun ayarSatiri(kart: LinearLayout, etiket: String, deger: () -> String, degistir: (Int) -> Unit) {
+        val degerYazi = yazi("", 14f, 700, YAZI).apply {
+            gravity = Gravity.CENTER
+            minWidth = dp(150)
+            setPadding(dp(12), dp(5), dp(12), dp(5))
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            background = GradientDrawable().apply {
+                cornerRadius = dp(10).toFloat()
+                setColor(Color.argb(40, 255, 255, 255))
+            }
+        }
+        fun yaz() { degerYazi.text = "‹  ${deger()}  ›" }
+        fun uygula(yon: Int) { degistir(yon); yaz(); ayarDegisti() }
+        val s = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(9), dp(10), dp(9))
+            isFocusable = true
+            isClickable = true
+            background = odakArkaPlan(dp(12).toFloat(), Color.TRANSPARENT)
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(3) }
+            addView(yazi(etiket, 15f, 600, YAZI), LinearLayout.LayoutParams(0, -2, 1f))
+            addView(degerYazi)
+            setOnClickListener { uygula(1) }
+            setOnKeyListener { _: View, kod: Int, olay: KeyEvent ->
+                if (olay.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
+                when (kod) {
+                    KeyEvent.KEYCODE_DPAD_LEFT -> { uygula(-1); true }
+                    KeyEvent.KEYCODE_DPAD_RIGHT -> { uygula(1); true }
+                    else -> false
+                }
+            }
+        }
+        yaz()
+        ayarDegerleri.add(degerYazi to deger)
+        kart.addView(s)
+    }
+
+    /** Oyun sahnesini andıran zemin üstünde örnek altyazı: renk/opaklık etkisi görülsün. */
+    private fun onizlemeKutusu(): View {
+        val zemin = FrameLayout(this).apply {
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.rgb(70, 110, 150), Color.rgb(200, 170, 120), Color.rgb(40, 60, 40))
+            ).apply { cornerRadius = dp(14).toFloat() }
+            setPadding(dp(12), dp(34), dp(12), dp(12))
+        }
+        val ornek = TextView(this).apply {
+            text = "Köprüyü geçmeden önce cephaneni kontrol et, karşıda bizi bekliyor olabilirler."
+        }
+        zemin.addView(ornek, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM))
+        onizleme = ornek
+        onizlemeGuncelle()
+        return zemin
+    }
+
+    private fun onizlemeGuncelle() {
+        val o = onizleme ?: return
+        // Önizleme kutusu sol sütunun içinde: genişliği ona göre ölçekle
+        val kutuGenislik = (resources.displayMetrics.widthPixels * 0.44f).toInt() - dp(100)
+        Gorunum.uygula(o, ayar, kutuGenislik)
+        o.textSize = ayar.yaziBoyutu * 0.7f // önizleme kutusu küçük: orantılı küçült
     }
 
     private fun acilisEkrani(): View {
         val kutu = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                intArrayOf(Color.rgb(13, 71, 161), Color.rgb(21, 101, 192), Color.rgb(10, 40, 90))
-            )
+            background = zemin()
         }
-        val yogunluk = resources.displayMetrics.density
-        kutu.addView(android.widget.ImageView(this).apply {
-            setImageResource(R.drawable.acilis_logo)
-            layoutParams = LinearLayout.LayoutParams((220 * yogunluk).toInt(), (220 * yogunluk).toInt())
+        kutu.addView(ImageView(this).apply { setImageResource(R.drawable.acilis_logo) },
+            LinearLayout.LayoutParams(dp(200), dp(200)))
+        kutu.addView(yazi("TV Çeviri", 54f, 800, YAZI).apply { gravity = Gravity.CENTER })
+        kutu.addView(yazi("Anlık Türkçe Altyazı", 20f, 600, LAVANTA).apply {
+            gravity = Gravity.CENTER; setPadding(0, dp(2), 0, dp(18))
         })
-        kutu.addView(TextView(this).apply {
-            text = "TV Çeviri"
-            textSize = 52f
-            setTextColor(Color.WHITE)
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
+        kutu.addView(yazi("İyi Oyunlar! 🎮", 30f, 800, SARI).apply {
+            gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(34))
         })
-        kutu.addView(TextView(this).apply {
-            text = "İyi Oyunlar! 🎮"
-            textSize = 30f
-            setTextColor(Color.rgb(255, 235, 59))
-            gravity = Gravity.CENTER
-            setPadding(0, 12, 0, 40)
-        })
-        kutu.addView(TextView(this).apply {
-            text = "Mustafa Sabri Doğruyol tarafından yapılmıştır"
-            textSize = 18f
-            setTextColor(Color.rgb(200, 215, 240))
+        kutu.addView(yazi("Mustafa Sabri Doğruyol tarafından yapılmıştır", 15f, 500, SOLUK).apply {
             gravity = Gravity.CENTER
         })
         return kutu
     }
 
-    private fun baslik(kok: LinearLayout, yazi: String) {
-        kok.addView(TextView(this).apply {
-            text = yazi
-            textSize = 20f
-            setTextColor(Color.WHITE)
-            setPadding(0, 32, 0, 8)
-        })
+    // ------------------------------------------------------------------ Durum
+
+    private fun durumYaz() {
+        kisayolYaz()
+        val (metin, renk) = when {
+            CeviriService.calisiyor && CeviriService.duraklatildi -> "●  DURAKLATILDI" to SARI
+            CeviriService.calisiyor -> "●  ÇALIŞIYOR" to YESIL
+            else -> "●  Durduruldu" to SOLUK
+        }
+        durumCip.text = metin
+        durumCip.setTextColor(renk)
+        durumCip.background = GradientDrawable().apply {
+            cornerRadius = dp(20).toFloat()
+            setColor(Color.argb(40, Color.red(renk), Color.green(renk), Color.blue(renk)))
+        }
+        val katmanIzni = Settings.canDrawOverlays(this)
+        izinYazisi.text = if (katmanIzni) "Ekran üstünde gösterme izni: var ✓"
+        else "Ekran üstünde gösterme izni: YOK ✗  (Başlat'a basınca izin ekranı açılır)"
+        val hata = Uygulama.sonHata(this)
+        hataYazisi?.text = if (hata.isNullOrEmpty()) "" else "Son sorun (fotoğrafını çekip gönderin):\n$hata"
     }
 
-    private var onizleme: TextView? = null
-
-    /** Oyun sahnesini andıran zemin üstünde örnek altyazı: renk/opaklık etkisi görülsün. */
-    private fun onizlemeKur(kok: LinearLayout) {
-        val zemin = android.widget.FrameLayout(this).apply {
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                intArrayOf(Color.rgb(70, 110, 150), Color.rgb(200, 170, 120), Color.rgb(40, 60, 40))
-            ).apply { cornerRadius = 14f }
-            setPadding(24, 40, 24, 24)
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = 14 }
-        }
-        val ornek = TextView(this).apply {
-            text = "Köprüyü geçmeden önce cephaneni kontrol et, karşıda bizi bekliyor olabilirler."
-        }
-        zemin.addView(ornek, android.widget.FrameLayout.LayoutParams(
-            android.widget.FrameLayout.LayoutParams.WRAP_CONTENT,
-            android.widget.FrameLayout.LayoutParams.WRAP_CONTENT,
-            Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM
-        ))
-        kok.addView(zemin)
-        onizleme = ornek
-        onizlemeGuncelle()
-    }
-
-    private fun onizlemeGuncelle() {
-        val o = onizleme ?: return
-        // Önizleme kutusu ekrandan dar: genişliği o kutuya göre ölçekle
-        val kutuGenislik = resources.displayMetrics.widthPixels - 160 - 48
-        Gorunum.uygula(o, ayar, kutuGenislik)
+    private fun kisayolYaz() {
+        val etkin = KisayolService.etkinMi(this)
+        kisayolDurum?.text = if (etkin)
+            "Etkin ✓  Her uygulamada ${KisayolService.tusAdi(ayar.kisayolTus)}'a basınca çeviri açılır/kapanır."
+        else
+            "Kapalı ✗  'Kısayolu etkinleştir' → TV Çeviri kumanda kısayolu → Açık."
+        if (!tusOgreniliyor) tusDeger?.text = KisayolService.tusAdi(ayar.kisayolTus) + "  ›"
     }
 
     /** Ayar değişince önizlemeyi ve çalışan çeviriyi anında güncelle. */
@@ -342,13 +449,63 @@ class MainActivity : Activity() {
         }
     }
 
+    // ------------------------------------------------------------------ Tuşlar
+
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        if (intent?.getBooleanExtra(EK_OTOMATIK_BASLAT, false) == true && !CeviriService.calisiyor) {
+            durumCip.post { baslat() }
+        }
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val kod = event.keyCode
+        // "Tuşu öğret": bir sonraki tuşu kısayol olarak kaydet
+        if (tusOgreniliyor) {
+            val yasak = kod == KeyEvent.KEYCODE_DPAD_UP || kod == KeyEvent.KEYCODE_DPAD_DOWN ||
+                kod == KeyEvent.KEYCODE_DPAD_LEFT || kod == KeyEvent.KEYCODE_DPAD_RIGHT ||
+                kod == KeyEvent.KEYCODE_DPAD_CENTER || kod == KeyEvent.KEYCODE_ENTER ||
+                kod == KeyEvent.KEYCODE_HOME || kod == KeyEvent.KEYCODE_POWER ||
+                kod == KeyEvent.KEYCODE_VOLUME_UP || kod == KeyEvent.KEYCODE_VOLUME_DOWN
+            if (event.action == KeyEvent.ACTION_UP) {
+                when {
+                    kod == KeyEvent.KEYCODE_BACK -> tusOgreniliyor = false
+                    yasak -> { tusDeger?.text = "Bu tuş olmaz, başka tuş…"; return true }
+                    else -> { ayar.kisayolTus = kod; tusOgreniliyor = false }
+                }
+                kisayolYaz()
+            }
+            return true
+        }
+        // Sağ sütundayken Geri: uygulamadan çıkma, sol sütuna (Başlat) dön
+        if (kod == KeyEvent.KEYCODE_BACK && ::sagSutun.isInitialized) {
+            val odak = currentFocus
+            if (odak != null && icindeMi(odak, sagSutun)) {
+                if (event.action == KeyEvent.ACTION_UP) baslatBtn.requestFocus()
+                return true
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    private fun icindeMi(v: View, ust: ViewGroup): Boolean {
+        var p = v.parent
+        while (p != null) {
+            if (p === ust) return true
+            p = p.parent
+        }
+        return false
+    }
+
+    // ------------------------------------------------------------------ Başlatma
+
     private fun baslat() {
         if (!Settings.canDrawOverlays(this)) {
             katmanIzniIste()
             return
         }
         if (CeviriService.calisiyor) {
-            durum.text = "Zaten çalışıyor. Ayarları uygulamak için önce Durdur'a basın."
+            izinYazisi.text = "Zaten çalışıyor."
             return
         }
         val mpm = getSystemService(MediaProjectionManager::class.java)
@@ -356,21 +513,19 @@ class MainActivity : Activity() {
             @Suppress("DEPRECATION")
             startActivityForResult(mpm.createScreenCaptureIntent(), IZIN_KODU)
         } catch (e: ActivityNotFoundException) {
-            durum.text = "Bu TV ekran kaydı izin penceresini açamadı. (Hata: ekran yakalama desteklenmiyor)"
+            izinYazisi.text = "Bu TV ekran kaydı izin penceresini açamadı (ekran yakalama desteklenmiyor)."
         }
     }
 
     private fun katmanIzniIste() {
         try {
-            startActivity(
-                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
-            )
+            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
         } catch (e: Exception) {
             try {
                 startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION))
             } catch (e2: Exception) {
-                durum.text = "İzin ekranı açılamadı. Ayarlar → Uygulamalar → Özel uygulama erişimi → " +
-                    "'Diğer uygulamaların üzerinde göster' → TV Çeviri → Açık yapın."
+                izinYazisi.text = "İzin ekranı açılamadı. Ayarlar → Uygulamalar → Özel uygulama erişimi → " +
+                    "'Diğer uygulamaların üzerinde göster' → TV Çeviri → Açık."
             }
         }
     }
@@ -381,7 +536,7 @@ class MainActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != IZIN_KODU) return
         if (resultCode != RESULT_OK || data == null) {
-            durum.text = "Ekran kaydı izni verilmedi. Çeviri için gerekli."
+            izinYazisi.text = "Ekran kaydı izni verilmedi. Çeviri için gerekli."
             return
         }
         val i = Intent(this, CeviriService::class.java)
@@ -396,53 +551,5 @@ class MainActivity : Activity() {
         }
         // Kullanıcıyı önceki uygulamaya / ana ekrana bırak
         moveTaskToBack(true)
-    }
-
-    private fun buton(yazi: String, tikla: () -> Unit): Button = Button(this).apply {
-        text = yazi
-        textSize = 20f
-        isAllCaps = false
-        gravity = Gravity.START or Gravity.CENTER_VERTICAL
-        setTextColor(Color.WHITE)
-        background = arkaPlan()
-        setPadding(32, 18, 32, 18)
-        layoutParams = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply { bottomMargin = 10 }
-        setOnClickListener { tikla() }
-    }
-
-    /** Odaklanınca ◀ ▶ ile değeri değiştiren ayar satırı. OK tuşu da ileri alır. */
-    private fun ayarSatiri(kok: LinearLayout, metin: () -> String, degistir: (Int) -> Unit) {
-        lateinit var b: Button
-        fun uygula(yon: Int) {
-            degistir(yon)
-            b.text = "◀  " + metin() + "  ▶"
-            ayarDegisti()
-        }
-        b = buton("") { uygula(1) }
-        b.text = "◀  " + metin() + "  ▶"
-        b.setOnKeyListener { _: View, kod: Int, olay: KeyEvent ->
-            if (olay.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
-            when (kod) {
-                KeyEvent.KEYCODE_DPAD_LEFT -> { uygula(-1); true }
-                KeyEvent.KEYCODE_DPAD_RIGHT -> { uygula(1); true }
-                else -> false
-            }
-        }
-        ayarSatirlari.add(b to metin)
-        kok.addView(b)
-    }
-
-    private fun arkaPlan(): StateListDrawable {
-        fun kutu(renk: Int, kenar: Int) = GradientDrawable().apply {
-            cornerRadius = 14f
-            setColor(renk)
-            setStroke(4, kenar)
-        }
-        return StateListDrawable().apply {
-            addState(intArrayOf(android.R.attr.state_focused), kutu(Color.rgb(25, 118, 210), Color.WHITE))
-            addState(intArrayOf(), kutu(Color.rgb(36, 46, 64), Color.rgb(36, 46, 64)))
-        }
     }
 }
