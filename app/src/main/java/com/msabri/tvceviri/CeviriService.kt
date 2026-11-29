@@ -61,6 +61,9 @@ class CeviriService : Service() {
         const val EYLEM_DURDUR = "durdur"
         const val EYLEM_AYAR_YENILE = "ayar_yenile"
         const val EYLEM_ACKAPA = "ac_kapa"
+        /** Yeşil tuş: o anki ekranın tamamını çevir / çevirileri kapat */
+        const val EYLEM_SAYFA = "sayfa"
+        private const val SAYFA_SURESI_MS = 20_000L
         const val EK_KOD = "kod"
         const val EK_VERI = "veri"
         /** 0 = TV ekranı, 1 = PS5 (Remote Play) */
@@ -124,6 +127,19 @@ class CeviriService : Service() {
 
     private var ekranKapaliAlici: BroadcastReceiver? = null
     private var ps5: Ps5Baglanti? = null
+    // Sayfa çevirisi (yeşil tuş)
+    @Volatile private var sayfaIstek = false      // bir sonraki kare tam ekran okunacak
+    @Volatile private var sayfaKaresi = false     // şu an işlenen kare sayfa karesi
+    private var sayfaGosteriliyor = false
+    private var sayfaKatman: MenuKatman? = null
+    private var ceviriNesli = 0
+    private var yerinde: YerindeKatman? = null
+    @Volatile private var sonSeritUst = 0
+    /** OCR satırı: metin + şerit içindeki konumu */
+    private data class Satir(val metin: String, val kutu: android.graphics.Rect)
+    /** Ekranın bir bölümündeki altyazı (bölünmüş ekranda sol/sağ ayrı) */
+    private data class Grup(val metin: String, val alan: android.graphics.Rect, val yarim: Boolean)
+    private var adayGruplar: List<Grup> = emptyList()
     private var ps5Modu = false
     @Volatile private var yuvKare = false
     private var sonBolge = -1
@@ -137,6 +153,7 @@ class CeviriService : Service() {
             EYLEM_DURDUR -> { stopSelf(); return START_NOT_STICKY }
             EYLEM_AYAR_YENILE -> { ayarlariUygula(); return START_NOT_STICKY }
             EYLEM_ACKAPA -> { acKapa(); return START_NOT_STICKY }
+            EYLEM_SAYFA -> { sayfaTusu(); return START_NOT_STICKY }
         }
         if (calisiyor) return START_NOT_STICKY
 
@@ -385,7 +402,9 @@ class CeviriService : Service() {
                     sanalEkran?.surface = okuyucu?.surface
                     kareBekleniyor = false
                 }
-                if (!duraklatildi && !mesgul && !kareBekleniyor && modelHazir && simdi > cerceveBitis) {
+                val sayfaBekliyor = sayfaIstek
+                if ((sayfaBekliyor || (!duraklatildi && !sayfaGosteriliyor)) && !mesgul && !kareBekleniyor &&
+                    modelHazir && (sayfaBekliyor || simdi > cerceveBitis)) {
                     kareBekleniyor = true
                     kareIstemeZamani = simdi
                     if (!surekliMod) sanalEkran?.surface = okuyucu?.surface
@@ -393,7 +412,8 @@ class CeviriService : Service() {
             } catch (t: Throwable) {
                 kareBekleniyor = false
             }
-            h.postDelayed(this, ayar.aralikMs.toLong())
+            val aralik = if (ps5Modu) minOf(ayar.aralikMs, 300) else ayar.aralikMs
+            h.postDelayed(this, aralik.toLong())
         }
     }
 
@@ -405,7 +425,10 @@ class CeviriService : Service() {
         kareBekleniyor = false
         if (!surekliMod) runCatching { sanalEkran?.surface = null } // ekran kopyalamayı durdur
         // Türkçe paket hazır değilse ya da yeşil çerçeve gösteriliyorsa bu kareyi kullanma
-        if (!modelHazir || SystemClock.uptimeMillis() < cerceveBitis) { img.close(); return }
+        val sayfa = sayfaIstek
+        if (!modelHazir || (!sayfa && SystemClock.uptimeMillis() < cerceveBitis)) { img.close(); return }
+        sayfaKaresi = sayfa
+        if (sayfa) sayfaIstek = false
         var serit: Bitmap? = null
         try {
             serit = if (img.format == android.graphics.ImageFormat.YUV_420_888) yuvSerit(img) else rgbaSerit(img)
@@ -418,7 +441,9 @@ class CeviriService : Service() {
     }
 
     private fun seritSinirlari(): Pair<Int, Int> {
+        if (sayfaKaresi) return 0 to yakalaY
         val ust = (yakalaY * ayar.bolgeUst / 100).coerceIn(0, yakalaY - 16)
+        sonSeritUst = ust
         val alt = (yakalaY * ayar.bolgeAlt / 100).coerceAtMost(yakalaY)
         return ust to (alt - ust).coerceIn(16, yakalaY - ust)
     }
@@ -484,6 +509,7 @@ class CeviriService : Service() {
     }
 
     private fun seritiIsle(serit: Bitmap) {
+        if (sayfaKaresi) { sayfaOku(serit); return }
         // Hızlı ön kontrol: bölge değişmediyse OCR'a gerek yok
         val imza = imzaCikar(serit)
         val simdi = SystemClock.uptimeMillis()
@@ -502,17 +528,40 @@ class CeviriService : Service() {
         try {
             t.process(InputImage.fromBitmap(serit, 0))
                 .addOnSuccessListener { sonuc ->
+                    val ust = sonSeritUst
                     val satirlar = sonuc.textBlocks
                         .flatMap { it.lines }
-                        .sortedWith(compareBy({ it.boundingBox?.top ?: 0 }, { it.boundingBox?.left ?: 0 }))
-                        .map { it.text.trim() }
-                        .filter { satirGecerli(it) }
+                        .filter { it.boundingBox != null }
+                        .sortedWith(compareBy({ it.boundingBox!!.top }, { it.boundingBox!!.left }))
+                        .map { Satir(it.text.trim(), android.graphics.Rect(it.boundingBox!!).apply { offset(0, ust) }) }
+                        .filter { satirGecerli(it.metin) }
                     metinGeldi(satirlar)
                 }
                 .addOnFailureListener { /* tek kare hatası: sonraki taramada tekrar denenir */ }
                 .addOnCompleteListener { mesgul = false }
         } catch (t2: Throwable) {
             mesgul = false
+        }
+    }
+
+    /** Yeşil tuş: tam ekran karesindeki her satırı ayrı ayrı çevirip kendi yerinde gösterir. */
+    private fun sayfaOku(kare: Bitmap) {
+        val t = tanima ?: return
+        mesgul = true
+        try {
+            t.process(InputImage.fromBitmap(kare, 0))
+                .addOnSuccessListener { sonuc ->
+                    val satirlar = sonuc.textBlocks.flatMap { it.lines }
+                        .filter { it.boundingBox != null }
+                        .map { it.text.trim() to it.boundingBox!! }
+                        .filter { (yazi, _) -> yazi.count { it.isLetter() } >= 3 }
+                        .take(40)
+                    sayfaSonucu(satirlar)
+                }
+                .addOnFailureListener { ana.post { sayfaBitti("Sayfa okunamadı, tekrar deneyin.") } }
+                .addOnCompleteListener { mesgul = false; sayfaKaresi = false }
+        } catch (e: Throwable) {
+            mesgul = false; sayfaKaresi = false
         }
     }
 
@@ -546,10 +595,34 @@ class CeviriService : Service() {
 
     // ------------------------------------------------------------------ Metin (ana iş parçacığı)
 
-    private fun metinGeldi(satirlar: List<String>) {
+    /**
+     * Satırları ekrandaki yerlerine göre gruplar. Bölünmüş ekranda (iki yarıda ayrı yazı, ortadan geçen
+     * satır yok) sol ve sağ ayrı gruptur. Her grupta satırlar anlamına göre parçalanır (bkz. bolumle).
+     */
+    private fun grupla(satirlar: List<Satir>): List<Grup> {
+        if (satirlar.isEmpty()) return emptyList()
+        val orta = yakalaG / 2
+        val payi = yakalaG / 50
+        val sol = satirlar.filter { it.kutu.right <= orta + payi }
+        val sag = satirlar.filter { it.kutu.left >= orta - payi }
+        val bolunmus = sol.isNotEmpty() && sag.isNotEmpty() && sol.size + sag.size == satirlar.size
+        val kumeler = if (bolunmus) listOf(sol, sag) else listOf(satirlar)
+        val sx = ekranG.toFloat() / yakalaG
+        val sy = ekranY.toFloat() / yakalaY
+        return kumeler.mapNotNull { kume ->
+            val metin = bolumle(kume.map { it.metin }).joinToString("\n")
+            if (metin.length < 3) return@mapNotNull null
+            val r = android.graphics.Rect(kume[0].kutu)
+            kume.forEach { r.union(it.kutu) }
+            Grup(metin, android.graphics.Rect((r.left * sx).toInt(), (r.top * sy).toInt(), (r.right * sx).toInt(), (r.bottom * sy).toInt()), bolunmus)
+        }
+    }
+
+    private fun metinGeldi(satirlar: List<Satir>) {
         if (!calisiyor) return
         siyahSayac = 0
-        val metin = temizle(satirlar)
+        val gruplar = grupla(satirlar)
+        val metin = gruplar.joinToString("\n") { it.metin }
         val simdi = SystemClock.uptimeMillis()
         if (metin.length < 3) {
             sonOcrBos = true
@@ -564,16 +637,17 @@ class CeviriService : Service() {
             adayNormal = null
             return
         }
-        if (ayar.bekleOturmasini) {
-            val aday = adayNormal
-            if (aday != null && (aday == normal || benzerlik(aday, normal) > 0.9)) {
-                onayla(metin, normal)
-            } else {
-                adayNormal = normal; adayMetin = metin // bir sonraki taramada aynıysa çevrilecek
-            }
-        } else {
-            onayla(metin, normal)
+        // Harf harf yazılan altyazı: yeni metin eskisinin devamıysa bir tarama bekle (ayar açıksa)
+        val aday = adayNormal
+        if (ayar.bekleOturmasini && aday != null && normal.startsWith(aday) && normal != aday) {
+            adayNormal = normal; adayMetin = metin; adayGruplar = gruplar
+            return
         }
+        if (ayar.bekleOturmasini && aday == null && sonNormal.isNotEmpty() && normal.startsWith(sonNormal)) {
+            adayNormal = normal; adayMetin = metin; adayGruplar = gruplar
+            return
+        }
+        onayla(metin, normal, gruplar)
     }
 
     /** Görüntü değişmedi: bekleyen aday varsa artık oturmuş demektir. */
@@ -583,7 +657,7 @@ class CeviriService : Service() {
         val simdi = SystemClock.uptimeMillis()
         val aday = adayNormal
         val adayYazi = adayMetin
-        if (aday != null && adayYazi != null) { onayla(adayYazi, aday); return }
+        if (aday != null && adayYazi != null) { onayla(adayYazi, aday, adayGruplar); return }
         if (sonOcrBos) kaybolduMu(simdi) else if (sonNormal.isNotEmpty()) sonGorulme = simdi
     }
 
@@ -603,90 +677,221 @@ class CeviriService : Service() {
         if (sonNormal.isNotEmpty() && simdi - sonGorulme > KAYBOLMA_MS) {
             sonNormal = ""
             katman?.gizle()
+            yerinde?.gizle()
         }
     }
 
-    private fun onayla(metin: String, normal: String) {
+    private fun onayla(metin: String, normal: String, gruplar: List<Grup>) {
         sonNormal = normal
         sonGorulme = SystemClock.uptimeMillis()
-        adayNormal = null; adayMetin = null
-        cevir(metin, normal)
+        adayNormal = null; adayMetin = null; adayGruplar = emptyList()
+        cevir(gruplar, normal)
     }
 
-    private fun cevir(metin: String, normal: String) {
-        onbellek.get(normal)?.let {
-            if (it == ATLA) katman?.gizle() else katman?.goster(it, metin)
-            return
+    /** PS5 modunda (ve konum "ekranın tepesi" değilse) çeviri orijinal altyazının yerinde gösterilir. */
+    private fun yerindeMi() = ps5Modu && ayar.konum != 1
+
+    /** Grupları parça parça çevirip gösterir. Geç kalan (eski altyazıya ait) sonuçlar atılır. */
+    private fun cevir(gruplar: List<Grup>, normal: String) {
+        val parcalar = ArrayList<Pair<Int, String>>() // (grup sırası, parça)
+        gruplar.forEachIndexed { gi, g -> g.metin.split("\n").map { it.trim() }.filter { it.isNotEmpty() }.forEach { parcalar.add(gi to it) } }
+        if (parcalar.isEmpty()) return
+        val nesil = ++ceviriNesli
+        val sonuclar = arrayOfNulls<String>(parcalar.size)
+        var biten = 0
+        parcalar.forEachIndexed { i, (_, parca) ->
+            tekCevir(parca) { tr ->
+                sonuclar[i] = tr
+                biten++
+                if (biten == parcalar.size && nesil == ceviriNesli && calisiyor) goster(gruplar, parcalar, sonuclar, normal)
+            }
         }
-        // Türkçeye özgü harf varsa (ğ, ı, ş, İ) zaten Türkçedir: dokunma
-        if (turkceGibi(metin)) { onbellek.put(normal, ATLA); katman?.gizle(); return }
-        val c = cevirmen ?: return
-        if (ceviriSuruyor) { bekleyenMetin = metin; return } // sadece en yenisi bekler
-        ceviriSuruyor = true
+    }
+
+    private fun goster(gruplar: List<Grup>, parcalar: List<Pair<Int, String>>, sonuclar: Array<String?>, normal: String) {
+        if (normal != sonNormal || duraklatildi || sayfaGosteriliyor) return
+        val grupCeviri = gruplar.indices.map { gi ->
+            parcalar.indices.filter { parcalar[it].first == gi }.mapNotNull { sonuclar[it] }.joinToString("\n")
+        }
+        if (grupCeviri.all { it.isEmpty() }) { katman?.gizle(); yerinde?.gizle(); return }
+        if (yerindeMi()) {
+            katman?.gizle()
+            try {
+                val y = yerinde ?: YerindeKatman(this).also { yerinde = it }
+                y.goster(gruplar.indices.filter { grupCeviri[it].isNotEmpty() }.map {
+                    YerindeKatman.Parca(gruplar[it].alan, grupCeviri[it], gruplar[it].yarim)
+                }, ayar)
+            } catch (e: Throwable) {
+                Uygulama.hataKaydet(this, "Yerinde gösterim", e)
+            }
+        } else {
+            yerinde?.gizle()
+            val orijinal = gruplar.joinToString("\n") { it.metin }
+            katman?.goster(grupCeviri.filter { it.isNotEmpty() }.joinToString("\n"), orijinal)
+        }
+    }
+
+    /**
+     * Tek parçayı çevirir. Sonuç: Türkçe metin, ya da çevrilmemesi gerekiyorsa (zaten Türkçe / başka dil) null.
+     * Sıra: oyun sözlüğü → önbellek → Türkçe harf kontrolü → dil tanıma → çeviri.
+     */
+    private fun tekCevir(parca: String, sonuc: (String?) -> Unit) {
+        OyunSozlugu.bul(parca)?.let { sonuc(it); return }
+        val anahtar = "p:" + sadelestir(parca)
+        onbellek.get(anahtar)?.let { sonuc(if (it == ATLA) null else it); return }
+        if (turkceGibi(parca)) { onbellek.put(anahtar, ATLA); sonuc(null); return }
+        val c = cevirmen
+        val cevrimdisi = {
+            if (c == null) sonuc(null) else try {
+                c.translate(cumleDuzenle(parca))
+                    .addOnSuccessListener { tr ->
+                        val v = tr.trim()
+                        if (v.isEmpty()) sonuc(null) else { onbellek.put(anahtar, v); sonuc(v) }
+                    }
+                    .addOnFailureListener { e ->
+                        if (!ceviriHatasiGosterildi) {
+                            ceviriHatasiGosterildi = true
+                            Uygulama.hataKaydet(this, "Çeviri hatası", e)
+                        }
+                        sonuc(null)
+                    }
+            } catch (e: Throwable) {
+                sonuc(null)
+            }
+        }
+        // İnternet varsa önce Google Çeviri (daha kaliteli); hata/yavaşlıkta cihazdaki modele dön
+        val cevirYap = {
+            if (ayar.cevrimici && CevrimiciCeviri.kullanilabilir) {
+                CevrimiciCeviri.cevir(cumleDuzenle(parca)) { tr ->
+                    if (tr != null) { onbellek.put(anahtar, tr); sonuc(tr) } else cevrimdisi()
+                }
+            } else cevrimdisi()
+        }
         val dt = dilTanima
-        if (dt == null) { ceviriYap(c, metin, normal); return }
+        if (dt == null) { cevirYap(); return }
         try {
-            dt.identifyLanguage(metin)
+            dt.identifyLanguage(parca)
                 .addOnSuccessListener { dil ->
-                    // "und" = emin değil (kısa menü yazıları); Türkçe harf yoksa İngilizce say
-                    if (dil == "en" || dil == "und") {
-                        ceviriYap(c, metin, normal)
-                    } else {
-                        onbellek.put(normal, ATLA)
-                        if (normal == sonNormal) katman?.gizle()
-                        ceviriBitti()
-                    }
+                    // "und" = emin değil (kısa menü yazıları): Türkçe harf yoksa İngilizce say
+                    if (dil == "en" || dil == "und") cevirYap()
+                    else { onbellek.put(anahtar, ATLA); sonuc(null) }
                 }
-                .addOnFailureListener { ceviriYap(c, metin, normal) }
-        } catch (t: Throwable) {
-            ceviriYap(c, metin, normal)
-        }
-    }
-
-    private fun ceviriYap(c: Translator, metin: String, normal: String) {
-        try {
-            c.translate(cumleDuzenle(metin))
-                .addOnSuccessListener { tr ->
-                    val sonuc = tr.trim()
-                    if (sonuc.isNotEmpty()) {
-                        onbellek.put(normal, sonuc)
-                        if (normal == sonNormal && calisiyor && !duraklatildi) katman?.goster(sonuc, metin)
-                    }
-                }
-                .addOnFailureListener { e ->
-                    if (!ceviriHatasiGosterildi) {
-                        ceviriHatasiGosterildi = true
-                        Uygulama.hataKaydet(this, "Çeviri hatası", e)
-                    }
-                }
-                .addOnCompleteListener { ceviriBitti() }
-        } catch (t: Throwable) {
-            ceviriBitti()
-        }
-    }
-
-    private fun ceviriBitti() {
-        ceviriSuruyor = false
-        val sira = bekleyenMetin
-        bekleyenMetin = null
-        if (sira != null && calisiyor) {
-            val n = sadelestir(temizle(listOf(sira)))
-            if (n == sonNormal) cevir(sira, n)
+                .addOnFailureListener { cevirYap() }
+        } catch (e: Throwable) {
+            cevirYap()
         }
     }
 
     private fun turkceGibi(s: String): Boolean = s.any { it in "ğışĞİŞ" }
 
-    /** Kumanda kısayolu: okumayı durdur / devam ettir. */
+    /** Kumanda kısayolu (kırmızı): altyazı okumayı durdur / devam ettir. */
     private fun acKapa() {
         if (!calisiyor) return
         duraklatildi = !duraklatildi
-        sonNormal = ""; adayNormal = null; adayMetin = null; oncekiImza = null; bekleyenMetin = null
-        katman?.bilgi(if (duraklatildi) "Çeviri KAPALI  (açmak için aynı tuşa basın)" else "Çeviri AÇIK ✓")
+        sonNormal = ""; adayNormal = null; adayMetin = null; oncekiImza = null
+        yerinde?.gizle()
+        katman?.bilgi(if (duraklatildi) "Altyazı çevirisi KAPALI  (açmak için aynı tuşa basın)" else "Altyazı çevirisi AÇIK ✓")
         ana.postDelayed({ if (sonNormal.isEmpty()) katman?.gizle() }, 1500)
     }
 
+    // ------------------------------------------------------------------ Sayfa çevirisi (yeşil tuş)
+
+    private val sayfaKapat = Runnable { sayfayiKapat() }
+
+    private fun sayfaTusu() {
+        if (!calisiyor) return
+        if (sayfaGosteriliyor) { sayfayiKapat(); return }
+        if (!modelHazir) { katman?.bilgi("Türkçe paket henüz hazır değil, biraz bekleyin."); return }
+        sayfaGosteriliyor = true
+        katman?.bilgi("Sayfa çevriliyor…")
+        sayfaIstek = true
+        // Ekran kaydı modunda kare isteği açık değilse hemen iste
+        if (!surekliMod) runCatching { kareBekleniyor = true; kareIstemeZamani = SystemClock.uptimeMillis(); sanalEkran?.surface = okuyucu?.surface }
+        // Belirli sürede sonuç gelmezse vazgeç
+        ana.postDelayed({ if (sayfaIstek) { sayfaIstek = false; sayfaBitti("Ekran okunamadı, tekrar deneyin.") } }, 6000)
+    }
+
+    private fun sayfaSonucu(satirlar: List<Pair<String, android.graphics.Rect>>) {
+        if (!calisiyor || !sayfaGosteriliyor) return
+        if (satirlar.isEmpty()) { sayfaBitti("Ekranda çevrilecek yazı bulunamadı."); return }
+        val nesil = ++ceviriNesli
+        val sonuclar = arrayOfNulls<String>(satirlar.size)
+        var biten = 0
+        satirlar.forEachIndexed { i, (yazi, _) ->
+            tekCevir(yazi) { tr ->
+                sonuclar[i] = tr?.takeIf { !it.equals(yazi, ignoreCase = true) }
+                biten++
+                if (biten == satirlar.size && nesil == ceviriNesli && sayfaGosteriliyor) {
+                    val sx = ekranG.toFloat() / yakalaG
+                    val sy = ekranY.toFloat() / yakalaY
+                    val etiketler = satirlar.indices.mapNotNull { j ->
+                        val tr2 = sonuclar[j] ?: return@mapNotNull null
+                        val r = satirlar[j].second
+                        MenuKatman.Etiket(
+                            (r.left * sx).toInt(), (r.top * sy).toInt(),
+                            (r.width() * sx).toInt(), (r.bottom * sy).toInt(), tr2
+                        )
+                    }
+                    if (etiketler.isEmpty()) { sayfaBitti("Ekrandaki yazılar zaten Türkçe ya da çevrilecek yazı yok."); return@tekCevir }
+                    katman?.gizle()
+                    yerinde?.gizle()
+                    try {
+                        val k = sayfaKatman ?: MenuKatman(this, ustuneKoy = ps5Modu).also { sayfaKatman = it }
+                        k.goster(etiketler)
+                    } catch (e: Throwable) {
+                        Uygulama.hataKaydet(this, "Sayfa çevirisi gösterilemedi", e)
+                        sayfaBitti("Sayfa çevirisi gösterilemedi.")
+                        return@tekCevir
+                    }
+                    ana.removeCallbacks(sayfaKapat)
+                    ana.postDelayed(sayfaKapat, SAYFA_SURESI_MS)
+                }
+            }
+        }
+    }
+
+    private fun sayfaBitti(mesaj: String) {
+        sayfaGosteriliyor = false
+        katman?.bilgi(mesaj)
+        ana.postDelayed({ if (sonNormal.isEmpty()) katman?.gizle() }, 2500)
+    }
+
+    private fun sayfayiKapat() {
+        ana.removeCallbacks(sayfaKapat)
+        sayfaIstek = false
+        sayfaGosteriliyor = false
+        sayfaKatman?.temizle()
+        sonNormal = ""; oncekiImza = null // altyazı okumaya temiz başla
+    }
+
     // ------------------------------------------------------------------ Metin yardımcıları
+
+    /**
+     * Satırları gruplar: önceki satır noktalama ile bitiyorsa, yeni satır "-" ile başlıyorsa
+     * ya da önceki satır kısa bir menü/başlık öğesiyse yeni parça başlar; aksi halde (bölünmüş cümle) birleşir.
+     */
+    private fun bolumle(satirlar: List<String>): List<String> {
+        val parcalar = ArrayList<String>()
+        for (ham in satirlar) {
+            val s = temizle(listOf(ham))
+            if (s.isEmpty() || parcalar.lastOrNull() == s) continue
+            val onceki = parcalar.lastOrNull()
+            val yeniParca = onceki == null ||
+                onceki.last() in ".!?…\":)" ||
+                s.startsWith("-") || s.startsWith("–") ||
+                (kisaOge(onceki) && s.first().isUpperCase())
+            if (yeniParca) parcalar.add(s)
+            else {
+                val birlesik = if (onceki!!.endsWith("-")) onceki.dropLast(1) + s else "$onceki $s"
+                parcalar[parcalar.size - 1] = birlesik
+            }
+        }
+        return parcalar
+    }
+
+    /** Menü öğesi gibi kısa satır mı: en fazla 4 kelime ve büyük harfle başlıyor. */
+    private fun kisaOge(s: String): Boolean =
+        s.split(' ').count { it.isNotBlank() } <= 4 && s.firstOrNull()?.isUpperCase() == true
 
     /** OCR satırlarını tek cümleye çevirir ve sık OCR hatalarını düzeltir. */
     private fun temizle(satirlar: List<String>): String {
@@ -759,6 +964,10 @@ class CeviriService : Service() {
         duraklatildi = false
         cevirmen = null; tanima = null
         runCatching { katman?.kaldir() }
+        runCatching { sayfaKatman?.kaldir() }
+        runCatching { yerinde?.kaldir() }
+        yerinde = null
+        sayfaKatman = null
         katman = null
         // Görüntü belleğini işçi iş parçacığında, son iş bittikten sonra bırak
         if (h != null) {

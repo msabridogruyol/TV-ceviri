@@ -24,6 +24,7 @@ class Katman(private val context: Context, private val ekranYukseklik: Int) {
     private var turkce: TextView? = null
     private var orijinal: TextView? = null
     private var cerceve: View? = null
+    private var maksSatir = 3
 
     private fun tabanParametre(): WindowManager.LayoutParams = WindowManager.LayoutParams(
         WindowManager.LayoutParams.MATCH_PARENT,
@@ -37,6 +38,7 @@ class Katman(private val context: Context, private val ekranYukseklik: Int) {
 
     fun kur(ayar: Ayarlar) {
         kaldir()
+        maksSatir = ayar.maksSatir
         val yaziPx = ayar.yaziBoyutu.toFloat()
 
         val l = LinearLayout(context).apply {
@@ -98,6 +100,8 @@ class Katman(private val context: Context, private val ekranYukseklik: Int) {
     fun goster(ceviri: String, kaynak: String?) {
         val tr = turkce ?: return
         if (tr.text?.toString() == ceviri && kutu?.visibility == View.VISIBLE) return // gereksiz yeniden çizim yok
+        // Alt alta parçalar varsa hepsi görünsün (ayardaki satır sınırının altına düşmeden)
+        tr.maxLines = maxOf(maksSatir, ceviri.count { it == '\n' } + 1)
         tr.text = ceviri
         orijinal?.let { o ->
             if (o.visibility != View.GONE) {

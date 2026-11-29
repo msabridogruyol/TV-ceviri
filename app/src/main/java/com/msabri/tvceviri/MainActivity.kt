@@ -63,6 +63,9 @@ class MainActivity : Activity() {
     private var kisayolDurum: TextView? = null
     private var tusDeger: TextView? = null
     private var tusOgreniliyor = false
+    /** Hangi tuş öğretiliyor: 1 = kırmızı (altyazı), 2 = yeşil (sayfa) */
+    private var ogrenilenTus = 1
+    private var menuTusDeger: TextView? = null
     private var onizleme: TextView? = null
     private lateinit var sagSutun: ScrollView
     private val ayarDegerleri = mutableListOf<Pair<TextView, () -> String>>()
@@ -162,13 +165,29 @@ class MainActivity : Activity() {
                 izinYazisi.text = "Ayarlar açılamadı: Ayarlar → Sistem → Erişilebilirlik → TV Çeviri kumanda kısayolu"
             }
         })
-        val tusSatir = eylemSatiri("Kısayol tuşu", "") {
-            tusOgreniliyor = true
+        val tusSatir = eylemSatiri("Altyazı çevirisi aç/kapa", "") {
+            tusOgreniliyor = true; ogrenilenTus = 1
             tusDeger?.text = "Bir tuşa basın…"
         }
         tusDeger = tusSatir.getChildAt(1) as TextView
         kKart.addView(tusSatir)
+        val menuSatir = eylemSatiri("Tüm sayfayı çevir", "") {
+            tusOgreniliyor = true; ogrenilenTus = 2
+            menuTusDeger?.text = "Bir tuşa basın…"
+        }
+        menuTusDeger = menuSatir.getChildAt(1) as TextView
+        kKart.addView(menuSatir)
         sol.addView(kKart)
+
+        // Tuş rehberi
+        val rKartTus = kart("Kumanda tuşları ne işe yarar?")
+        rKartTus.addView(tusAciklama(Color.rgb(239, 68, 68), "Kırmızı tuş",
+            "Altyazı çevirisini açar/kapatır. Çeviri kapalıyken basınca uygulamayı açıp çeviriyi başlatır."))
+        rKartTus.addView(tusAciklama(Color.rgb(34, 197, 94), "Yeşil tuş",
+            "Ekrandaki tüm yazıları (menüler dahil) çevirip kendi yerlerinde gösterir. Tekrar basınca ya da 20 sn sonra kapanır."))
+        rKartTus.addView(yazi("Tuşları yukarıdaki satırlardan değiştirebilirsiniz. Kısayolun çalışması için bir kez 'Kısayolu etkinleştir' gerekir.",
+            12f, 500, SOLUK).apply { setPadding(dp(4), dp(6), 0, 0) })
+        sol.addView(rKartTus)
 
         // Önizleme
         val oKart = kart("Önizleme")
@@ -219,6 +238,9 @@ class MainActivity : Activity() {
         ayarSatiri(rKart, "Bölge üst sınırı", { "%${ayar.bolgeUst}" }) { ayar.bolgeUst += it * 2 }
         ayarSatiri(rKart, "Bölge alt sınırı", { "%${ayar.bolgeAlt}" }) { ayar.bolgeAlt += it * 2 }
         ayarSatiri(rKart, "Tarama sıklığı", { "${ayar.aralikMs} ms" }) { ayar.aralikMs += it * 50 }
+        ayarSatiri(rKart, "Çeviri kalitesi", { if (ayar.cevrimici) "Yüksek (internet)" else "Çevrimdışı" }) {
+            ayar.cevrimici = !ayar.cevrimici
+        }
         ayarSatiri(rKart, "Okuma netliği", { if (ayar.netlik == 0) "Hızlı" else "Net" }) { ayar.netlik += it }
         ayarSatiri(rKart, "Harf harf altyazıyı bekle", { if (ayar.bekleOturmasini) "Açık" else "Kapalı" }) {
             ayar.bekleOturmasini = !ayar.bekleOturmasini
@@ -256,6 +278,22 @@ class MainActivity : Activity() {
     private fun zemin(): Drawable = GradientDrawable(
         GradientDrawable.Orientation.TL_BR, intArrayOf(ZEMIN1, Color.rgb(30, 27, 75), ZEMIN2)
     )
+
+    /** Renkli nokta + tuş adı + açıklama satırı */
+    private fun tusAciklama(renk: Int, ad: String, aciklama: String): View =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.TOP
+            setPadding(dp(4), dp(6), 0, dp(6))
+            addView(View(this@MainActivity).apply {
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(renk) }
+            }, LinearLayout.LayoutParams(dp(18), dp(18)).apply { topMargin = dp(2); rightMargin = dp(12) })
+            addView(LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(yazi(ad, 15f, 700, YAZI))
+                addView(yazi(aciklama, 13f, 500, SOLUK))
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+        }
 
     private fun ustBaslik(): View {
         val l = LinearLayout(this).apply {
@@ -455,10 +493,13 @@ class MainActivity : Activity() {
     private fun kisayolYaz() {
         val etkin = KisayolService.etkinMi(this)
         kisayolDurum?.text = if (etkin)
-            "Etkin ✓  Her uygulamada ${KisayolService.tusAdi(ayar.kisayolTus)}'a basınca çeviri açılır/kapanır."
+            "Etkin ✓  Her uygulamada ve PS5 oyunlarında kumanda tuşları çalışır."
         else
             "Kapalı ✗  'Kısayolu etkinleştir' → TV Çeviri kumanda kısayolu → Açık."
-        if (!tusOgreniliyor) tusDeger?.text = KisayolService.tusAdi(ayar.kisayolTus) + "  ›"
+        if (!tusOgreniliyor) {
+            tusDeger?.text = KisayolService.tusAdi(ayar.kisayolTus) + "  ›"
+            menuTusDeger?.text = KisayolService.tusAdi(ayar.menuTus) + "  ›"
+        }
     }
 
     /** Ayar değişince önizlemeyi ve çalışan çeviriyi anında güncelle. */
@@ -492,8 +533,20 @@ class MainActivity : Activity() {
             if (event.action == KeyEvent.ACTION_UP) {
                 when {
                     kod == KeyEvent.KEYCODE_BACK -> tusOgreniliyor = false
-                    yasak -> { tusDeger?.text = "Bu tuş olmaz, başka tuş…"; return true }
-                    else -> { ayar.kisayolTus = kod; tusOgreniliyor = false }
+                    yasak -> {
+                        (if (ogrenilenTus == 1) tusDeger else menuTusDeger)?.text = "Bu tuş olmaz, başka tuş…"
+                        return true
+                    }
+                    else -> {
+                        if (ogrenilenTus == 1) {
+                            ayar.kisayolTus = kod
+                            if (ayar.menuTus == kod) ayar.menuTus = android.view.KeyEvent.KEYCODE_UNKNOWN
+                        } else {
+                            ayar.menuTus = kod
+                            if (ayar.kisayolTus == kod) ayar.kisayolTus = android.view.KeyEvent.KEYCODE_UNKNOWN
+                        }
+                        tusOgreniliyor = false
+                    }
                 }
                 kisayolYaz()
             }

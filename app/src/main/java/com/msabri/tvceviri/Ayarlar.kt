@@ -76,8 +76,18 @@ class Ayarlar(context: Context) {
         get() = p.getInt("kisayolTus", android.view.KeyEvent.KEYCODE_PROG_RED)
         set(v) = p.edit().putInt("kisayolTus", v).apply()
 
+    /** Menü çevirisini aç/kapa yapan kumanda tuşu (varsayılan: yeşil tuş) */
+    var menuTus: Int
+        get() = p.getInt("menuTus", android.view.KeyEvent.KEYCODE_PROG_GREEN)
+        set(v) = p.edit().putInt("menuTus", v).apply()
+
+    /** İnternet varken Google Çeviri (daha kaliteli); yoksa/hatada cihazdaki model */
+    var cevrimici: Boolean
+        get() = p.getBoolean("cevrimici", true)
+        set(v) = p.edit().putBoolean("cevrimici", v).apply()
+
     /** Daktilo gibi harf harf yazılan altyazıda, metin oturana kadar bekle. */
     var bekleOturmasini: Boolean
-        get() = p.getBoolean("oturma", true)
-        set(v) = p.edit().putBoolean("oturma", v).apply()
+        get() = p.getBoolean("oturma2", false)
+        set(v) = p.edit().putBoolean("oturma2", v).apply()
 }

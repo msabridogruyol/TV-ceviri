@@ -17,10 +17,18 @@ import android.view.accessibility.AccessibilityEvent
 class KisayolService : AccessibilityService() {
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
-        val tus = Ayarlar(this).kisayolTus
-        if (event.keyCode != tus) return false
+        val ayar = Ayarlar(this)
+        val kod = event.keyCode
+        if (kod == KeyEvent.KEYCODE_UNKNOWN) return false
+        val altyazi = kod == ayar.kisayolTus
+        val sayfa = kod == ayar.menuTus
+        if (!altyazi && !sayfa) return false
         if (event.action == KeyEvent.ACTION_UP && event.repeatCount == 0) {
-            runCatching { tetikle() }.onFailure { Uygulama.hataKaydet(this, "Kısayol çalışmadı", it) }
+            runCatching {
+                if (sayfa && CeviriService.calisiyor) {
+                    startService(Intent(this, CeviriService::class.java).setAction(CeviriService.EYLEM_SAYFA))
+                } else tetikle()
+            }.onFailure { Uygulama.hataKaydet(this, "Kısayol çalışmadı", it) }
         }
         return true // tuşu tükettik: alttaki uygulamaya gitmesin
     }
@@ -54,6 +62,7 @@ class KisayolService : AccessibilityService() {
             KeyEvent.KEYCODE_PROG_GREEN -> "Yeşil tuş"
             KeyEvent.KEYCODE_PROG_YELLOW -> "Sarı tuş"
             KeyEvent.KEYCODE_PROG_BLUE -> "Mavi tuş"
+            KeyEvent.KEYCODE_UNKNOWN -> "Atanmadı"
             else -> KeyEvent.keyCodeToString(kod).removePrefix("KEYCODE_")
         }
     }
