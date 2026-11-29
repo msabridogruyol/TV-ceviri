@@ -26,6 +26,7 @@ import com.metallic.chiaki.lib.VideoResolutionPreset
  */
 class Ps5Baglanti(
     private val kayit: Ps5Kayit,
+    yuksekKalite: Boolean,
     private val isciHandler: Handler,
     private val dinleyici: Dinleyici
 ) {
@@ -35,10 +36,15 @@ class Ps5Baglanti(
         fun bitti(mesaj: String)
     }
 
+    /** Görüntü boyutu: 720p (varsayılan) ya da 1080p (küçük altyazılar için) */
+    val genislik = if (yuksekKalite) 1920 else 1280
+    val yukseklik = if (yuksekKalite) 1080 else 720
+    private val cozunurluk = if (yuksekKalite) VideoResolutionPreset.RES_1080P else VideoResolutionPreset.RES_720P
+
     companion object {
-        const val GENISLIK = 1280
-        const val YUKSEKLIK = 720
-        private const val MAKS_DENEME = 5
+        /** Hızlı denemeler; sonrasında vazgeçmeden yavaş aralıkla denemeye devam edilir */
+        private const val HIZLI_DENEME = 5
+        private const val YAVAS_ARALIK_MS = 20_000L
         private const val KARE_BEKLEME_MS = 7000L
     }
 
@@ -69,8 +75,8 @@ class Ps5Baglanti(
         kayit.gunlukEkle("Bağlanılıyor: ${kayit.adres}")
         try {
             okuyucuKur(yuvMu)
-            val profil = ConnectVideoProfile.preset(VideoResolutionPreset.RES_720P, VideoFPSPreset.FPS_30, Codec.CODEC_H264)
-                .let { ConnectVideoProfile(GENISLIK, YUKSEKLIK, it.maxFPS, it.bitrate, Codec.CODEC_H264) }
+            val profil = ConnectVideoProfile.preset(cozunurluk, VideoFPSPreset.FPS_30, Codec.CODEC_H264)
+                .let { ConnectVideoProfile(genislik, yukseklik, it.maxFPS, it.bitrate, Codec.CODEC_H264) }
             val bilgi = ConnectInfo(kayit.ps5Mi, kayit.adres, registKey, rpKey, profil)
             val s = Session(bilgi, null, false)
             s.eventCallback = { olay -> ana.post { olayIsle(olay) } }
@@ -90,7 +96,7 @@ class Ps5Baglanti(
     private fun okuyucuKur(yuv: Boolean) {
         val eski = okuyucu
         val ir = ImageReader.newInstance(
-            GENISLIK, YUKSEKLIK, if (yuv) ImageFormat.YUV_420_888 else PixelFormat.RGBA_8888, 3
+            genislik, yukseklik, if (yuv) ImageFormat.YUV_420_888 else PixelFormat.RGBA_8888, 3
         )
         okuyucu = ir
         yuvMu = yuv
@@ -152,13 +158,24 @@ class Ps5Baglanti(
         if (durduruluyor) return
         kapat()
         deneme++
-        if (deneme > MAKS_DENEME) {
-            dinleyici.bitti("$mesaj • $MAKS_DENEME deneme başarısız. PS5 açık ve aynı ağda mı?")
-            return
-        }
-        val bekle = 3000L * deneme
-        dinleyici.durum("$mesaj • ${bekle / 1000} sn sonra yeniden denenecek ($deneme/$MAKS_DENEME)", true)
+        // PS5 dinlenme modundaysa uyandırmayı dene (Remote Play'in kendi uyandırma sinyali)
+        if (deneme >= 2) uyandir()
+        val bekle = if (deneme <= HIZLI_DENEME) 3000L * deneme else YAVAS_ARALIK_MS
+        val ek = if (deneme <= HIZLI_DENEME) "($deneme. deneme)" else "(PS5 açılınca kendiliğinden bağlanır)"
+        dinleyici.durum("$mesaj • ${bekle / 1000} sn sonra yeniden denenecek $ek", true)
         ana.postDelayed({ baglan() }, bekle)
+    }
+
+    private fun uyandir() {
+        val anahtar = kayit.registKey ?: return
+        try {
+            val son = anahtar.indexOfFirst { it == 0.toByte() }.let { if (it >= 0) it else anahtar.size }
+            val kimlik = String(anahtar, 0, son, Charsets.UTF_8).toULong(16)
+            com.metallic.chiaki.lib.DiscoveryService.wakeup(null, kayit.adres, kimlik, kayit.ps5Mi)
+            kayit.gunlukEkle("Uyandırma sinyali gönderildi")
+        } catch (t: Throwable) {
+            kayit.gunlukEkle("Uyandırma gönderilemedi: ${t.message}")
+        }
     }
 
     private fun kapat() {

@@ -64,6 +64,8 @@ class CeviriService : Service() {
         /** Yeşil tuş: o anki ekranın tamamını çevir / çevirileri kapat */
         const val EYLEM_SAYFA = "sayfa"
         private const val SAYFA_SURESI_MS = 20_000L
+        /** "AD: konuşma" biçimi (ad en çok 3 kelime, büyük harfle başlar) */
+        private val KONUSMACI = Regex("^([A-ZÇĞİÖŞÜ][\\p{L}.'’-]*(?: [A-ZÇĞİÖŞÜ][\\p{L}.'’-]*){0,2}):\\s+(.+)$")
         const val EK_KOD = "kod"
         const val EK_VERI = "veri"
         /** 0 = TV ekranı, 1 = PS5 (Remote Play) */
@@ -133,6 +135,8 @@ class CeviriService : Service() {
     private var sayfaGosteriliyor = false
     private var sayfaKatman: MenuKatman? = null
     private var ceviriNesli = 0
+    private var gosterimZamani = 0L
+    private var gosterilenUzunluk = 0
     private var yerinde: YerindeKatman? = null
     @Volatile private var sonSeritUst = 0
     /** OCR satırı: metin + şerit içindeki konumu */
@@ -247,7 +251,7 @@ class CeviriService : Service() {
         if (ekranG <= 0 || ekranY <= 0) { ekranG = 1920; ekranY = 1080 }
         if (ps5Modu) {
             // PS5 görüntüsü sabit 1280x720 gelir; bölge yüzdeleri aynen geçerlidir (ikisi de 16:9)
-            yakalaG = Ps5Baglanti.GENISLIK; yakalaY = Ps5Baglanti.YUKSEKLIK
+            if (ayar.ps5Kalite == 1) { yakalaG = 1920; yakalaY = 1080 } else { yakalaG = 1280; yakalaY = 720 }
             return
         }
         val hedef = if (ayar.netlik == 1) 1920 else 1280
@@ -327,7 +331,7 @@ class CeviriService : Service() {
     private fun ps5BaglantisiniBaslat() {
         val h = isciHandler ?: return
         surekliMod = true // PS5 kareleri sürekli akar; ekran kopyası açılıp kapanmaz
-        val b = Ps5Baglanti(Ps5Kayit(this), h, object : Ps5Baglanti.Dinleyici {
+        val b = Ps5Baglanti(Ps5Kayit(this), ayar.ps5Kalite == 1, h, object : Ps5Baglanti.Dinleyici {
             override fun durum(mesaj: String, hata: Boolean) {
                 if (!calisiyor) return
                 katman?.bilgi(mesaj)
@@ -525,15 +529,28 @@ class CeviriService : Service() {
         val t = tanima ?: return
         mesgul = true
         sonOcrZamani = simdi
+        // Küçük altyazıları daha doğru okumak için şeridi büyüt (720p/1280 yakalamada 1,6 kat)
+        val olcek = if (yakalaG <= 1280) 1.6f else 1.0f
+        val okunacak = if (olcek > 1f) buyut(serit, olcek) else serit
         try {
-            t.process(InputImage.fromBitmap(serit, 0))
+            t.process(InputImage.fromBitmap(okunacak, 0))
                 .addOnSuccessListener { sonuc ->
                     val ust = sonSeritUst
                     val satirlar = sonuc.textBlocks
                         .flatMap { it.lines }
                         .filter { it.boundingBox != null }
+                        // Düşük güvenli (bulanık/parazit) satırları ele
+                        .filter { (runCatching { it.confidence }.getOrNull() ?: 1f) >= 0.45f }
                         .sortedWith(compareBy({ it.boundingBox!!.top }, { it.boundingBox!!.left }))
-                        .map { Satir(it.text.trim(), android.graphics.Rect(it.boundingBox!!).apply { offset(0, ust) }) }
+                        .map {
+                            val k = it.boundingBox!!
+                            val r = android.graphics.Rect(
+                                (k.left / olcek).toInt(), (k.top / olcek).toInt(),
+                                (k.right / olcek).toInt(), (k.bottom / olcek).toInt()
+                            )
+                            r.offset(0, ust)
+                            Satir(it.text.trim(), r)
+                        }
                         .filter { satirGecerli(it.metin) }
                     metinGeldi(satirlar)
                 }
@@ -563,6 +580,23 @@ class CeviriService : Service() {
         } catch (e: Throwable) {
             mesgul = false; sayfaKaresi = false
         }
+    }
+
+    private var buyukBitmap: Bitmap? = null
+
+    /** Şeridi büyütür (aynı bitmap yeniden kullanılır, filtreli ölçekleme ile yumuşak kenarlar). */
+    private fun buyut(kaynak: Bitmap, olcek: Float): Bitmap {
+        val g = (kaynak.width * olcek).toInt()
+        val y = (kaynak.height * olcek).toInt()
+        var b = buyukBitmap
+        if (b == null || b.width != g || b.height != y) {
+            b?.recycle()
+            b = Bitmap.createBitmap(g, y, Bitmap.Config.ARGB_8888)
+            buyukBitmap = b
+        }
+        val tuval = Canvas(b!!)
+        tuval.drawBitmap(kaynak, null, Rect(0, 0, g, y), android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG))
+        return b
     }
 
     /** Bölgenin 48x12 gri tonlu özeti: değişip değişmediğini çok ucuza anlamak için. */
@@ -674,7 +708,9 @@ class CeviriService : Service() {
     }
 
     private fun kaybolduMu(simdi: Long) {
-        if (sonNormal.isNotEmpty() && simdi - sonGorulme > KAYBOLMA_MS) {
+        // Okuma süresi: çeviri en az (1,5 sn + harf başına 55 ms, en çok 7 sn) ekranda kalır
+        val okumaSuresi = (1500L + gosterilenUzunluk * 55L).coerceAtMost(7000L)
+        if (sonNormal.isNotEmpty() && simdi - sonGorulme > KAYBOLMA_MS && simdi - gosterimZamani > okumaSuresi) {
             sonNormal = ""
             katman?.gizle()
             yerinde?.gizle()
@@ -714,6 +750,8 @@ class CeviriService : Service() {
             parcalar.indices.filter { parcalar[it].first == gi }.mapNotNull { sonuclar[it] }.joinToString("\n")
         }
         if (grupCeviri.all { it.isEmpty() }) { katman?.gizle(); yerinde?.gizle(); return }
+        gosterimZamani = SystemClock.uptimeMillis()
+        gosterilenUzunluk = grupCeviri.sumOf { it.length }
         if (yerindeMi()) {
             katman?.gizle()
             try {
@@ -737,6 +775,16 @@ class CeviriService : Service() {
      */
     private fun tekCevir(parca: String, sonuc: (String?) -> Unit) {
         OyunSozlugu.bul(parca)?.let { sonuc(it); return }
+        // Konuşmacı adı ("JOEL: ...", "Mio: ...") çevrilmez; yalnızca konuşma çevrilir
+        val konusmaci = KONUSMACI.matchEntire(parca)
+        if (konusmaci != null) {
+            val ad = konusmaci.groupValues[1].trim()
+            val soz = konusmaci.groupValues[2].trim()
+            if (soz.count { it.isLetter() } >= 2) {
+                tekCevir(soz) { tr -> sonuc(tr?.let { "$ad: $it" }) }
+                return
+            }
+        }
         val anahtar = "p:" + sadelestir(parca)
         onbellek.get(anahtar)?.let { sonuc(if (it == ATLA) null else it); return }
         if (turkceGibi(parca)) { onbellek.put(anahtar, ATLA); sonuc(null); return }

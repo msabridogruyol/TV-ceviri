@@ -244,6 +244,9 @@ class MainActivity : Activity() {
         ayarSatiri(rKart, "Çeviri kalitesi", { if (ayar.cevrimici) "Yüksek (internet)" else "Çevrimdışı" }) {
             ayar.cevrimici = !ayar.cevrimici
         }
+        ayarSatiri(rKart, "PS5 görüntü kalitesi", { if (ayar.ps5Kalite == 0) "720p (hızlı)" else "1080p (net)" }) {
+            ayar.ps5Kalite += it
+        }
         ayarSatiri(rKart, "Okuma netliği", { if (ayar.netlik == 0) "Hızlı" else "Net" }) { ayar.netlik += it }
         ayarSatiri(rKart, "Harf harf altyazıyı bekle", { if (ayar.bekleOturmasini) "Açık" else "Kapalı" }) {
             ayar.bekleOturmasini = !ayar.bekleOturmasini
