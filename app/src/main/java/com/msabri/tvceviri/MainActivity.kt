@@ -25,6 +25,7 @@ class MainActivity : Activity() {
     private val IZIN_KODU = 42
     private lateinit var ayar: Ayarlar
     private lateinit var durum: TextView
+    private var hataYazisi: TextView? = null
     private val ayarSatirlari = mutableListOf<Pair<Button, () -> String>>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -70,7 +71,22 @@ class MainActivity : Activity() {
         ayarSatiri(kok, { "İngilizce aslını da göster: " + if (ayar.orijinaliGoster) "Açık" else "Kapalı" }) {
             ayar.orijinaliGoster = !ayar.orijinaliGoster
         }
-        ayarSatiri(kok, { "Tarama sıklığı: ${ayar.aralikMs} ms" }) { ayar.aralikMs += it * 50 }
+        ayarSatiri(kok, { "Tarama sıklığı: ${ayar.aralikMs} ms  (kısa = hızlı tepki, uzun = TV daha rahat)" }) {
+            ayar.aralikMs += it * 50
+        }
+        ayarSatiri(kok, {
+            "Okuma netliği: " + if (ayar.netlik == 0) "Hızlı (önerilen)" else "Net (küçük altyazılar için, TV'yi biraz daha yorar)"
+        }) { ayar.netlik += it }
+        ayarSatiri(kok, {
+            "Harf harf yazılan altyazıda bitmesini bekle: " + if (ayar.bekleOturmasini) "Açık" else "Kapalı"
+        }) { ayar.bekleOturmasini = !ayar.bekleOturmasini }
+
+        hataYazisi = TextView(this).apply {
+            textSize = 15f
+            setTextColor(Color.rgb(255, 138, 128))
+            setPadding(0, 24, 0, 0)
+        }
+        kok.addView(hataYazisi)
 
         kok.addView(TextView(this).apply {
             textSize = 16f
@@ -78,7 +94,8 @@ class MainActivity : Activity() {
             setPadding(0, 28, 0, 0)
             text = "Kullanım: Başlat'a basın, ekran kaydına izin verin, sonra YouTube veya oyununuza geçin. " +
                 "Başlangıçta 5 saniye yeşil çerçeve, okunan bölgeyi gösterir; altyazı çerçevenin içinde kalmalı. " +
-                "Ayar değiştirince Durdur → Başlat yapın.\n" +
+                "Bölge, yazı boyutu ve konum ayarları çalışırken de anında uygulanır; " +
+                "netlik ayarı için Durdur → Başlat yapın.\n" +
                 "Not: Netflix, Disney+ gibi şifreli uygulamalar ekran kaydına izin vermez. " +
                 "PS5 (HDMI) desteği bir sonraki sürümde gelecek."
         })
@@ -102,6 +119,17 @@ class MainActivity : Activity() {
             append(if (CeviriService.calisiyor) "Durum: ÇALIŞIYOR" else "Durum: durduruldu")
             append("   •   Ekran üstünde gösterme izni: ")
             append(if (katmanIzni) "var ✓" else "YOK ✗")
+        }
+        val hata = Uygulama.sonHata(this)
+        hataYazisi?.text = if (hata.isNullOrEmpty()) "" else "Son sorun (fotoğrafını çekip gönderin):\n$hata"
+    }
+
+    /** Ayar değişince çalışan çeviriye anında uygula. */
+    private fun ayarDegisti() {
+        if (CeviriService.calisiyor) {
+            runCatching {
+                startService(Intent(this, CeviriService::class.java).setAction(CeviriService.EYLEM_AYAR_YENILE))
+            }
         }
     }
 
@@ -150,7 +178,13 @@ class MainActivity : Activity() {
         val i = Intent(this, CeviriService::class.java)
             .putExtra(CeviriService.EK_KOD, resultCode)
             .putExtra(CeviriService.EK_VERI, data)
-        startForegroundService(i)
+        try {
+            startForegroundService(i)
+        } catch (t: Throwable) {
+            Uygulama.hataKaydet(this, "Çeviri hizmeti başlatılamadı", t)
+            durumYaz()
+            return
+        }
         // Kullanıcıyı önceki uygulamaya / ana ekrana bırak
         moveTaskToBack(true)
     }
@@ -172,13 +206,18 @@ class MainActivity : Activity() {
     /** Odaklanınca ◀ ▶ ile değeri değiştiren ayar satırı. OK tuşu da ileri alır. */
     private fun ayarSatiri(kok: LinearLayout, metin: () -> String, degistir: (Int) -> Unit) {
         lateinit var b: Button
-        b = buton("") { degistir(1); b.text = "◀  " + metin() + "  ▶" }
+        fun uygula(yon: Int) {
+            degistir(yon)
+            b.text = "◀  " + metin() + "  ▶"
+            ayarDegisti()
+        }
+        b = buton("") { uygula(1) }
         b.text = "◀  " + metin() + "  ▶"
         b.setOnKeyListener { _: View, kod: Int, olay: KeyEvent ->
             if (olay.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
             when (kod) {
-                KeyEvent.KEYCODE_DPAD_LEFT -> { degistir(-1); b.text = "◀  " + metin() + "  ▶"; true }
-                KeyEvent.KEYCODE_DPAD_RIGHT -> { degistir(1); b.text = "◀  " + metin() + "  ▶"; true }
+                KeyEvent.KEYCODE_DPAD_LEFT -> { uygula(-1); true }
+                KeyEvent.KEYCODE_DPAD_RIGHT -> { uygula(1); true }
                 else -> false
             }
         }

@@ -8,11 +8,11 @@ class Ayarlar(context: Context) {
 
     var bolgeUst: Int
         get() = p.getInt("bolgeUst", 74)
-        set(v) = p.edit().putInt("bolgeUst", v.coerceIn(0, bolgeAlt - 5)).apply()
+        set(v) = p.edit().putInt("bolgeUst", v.coerceIn(0, bolgeAlt - 6)).apply()
 
     var bolgeAlt: Int
         get() = p.getInt("bolgeAlt", 96)
-        set(v) = p.edit().putInt("bolgeAlt", v.coerceIn(bolgeUst + 5, 100)).apply()
+        set(v) = p.edit().putInt("bolgeAlt", v.coerceIn(bolgeUst + 6, 100)).apply()
 
     var yaziBoyutu: Int
         get() = p.getInt("yaziBoyutu", 28)
@@ -27,8 +27,18 @@ class Ayarlar(context: Context) {
         get() = p.getBoolean("orijinal", false)
         set(v) = p.edit().putBoolean("orijinal", v).apply()
 
-    /** İki tarama arasındaki süre (ms) */
+    /** İki tarama arasındaki süre (ms). Kısa = daha hızlı tepki, uzun = TV daha rahat. */
     var aralikMs: Int
-        get() = p.getInt("aralik", 600)
+        get() = p.getInt("aralik", 500)
         set(v) = p.edit().putInt("aralik", v.coerceIn(250, 2000)).apply()
+
+    /** 0 = Hızlı (1280 piksel, TV'yi az yorar), 1 = Net (1920 piksel, küçük altyazılar için) */
+    var netlik: Int
+        get() = p.getInt("netlik", 0)
+        set(v) = p.edit().putInt("netlik", v.mod(2)).apply()
+
+    /** Daktilo gibi harf harf yazılan altyazıda, metin oturana kadar bekle. */
+    var bekleOturmasini: Boolean
+        get() = p.getBoolean("oturma", true)
+        set(v) = p.edit().putBoolean("oturma", v).apply()
 }

@@ -71,21 +71,39 @@ class Katman(private val context: Context, private val ekranYukseklik: Int) {
 
         val lp = tabanParametre().apply {
             flags = flags or WindowManager.LayoutParams.FLAG_SECURE
-            if (ayar.konum == 1) {
-                gravity = Gravity.TOP
-                y = (ekranYukseklik * 0.04).toInt()
-            } else {
-                // Altyazı bölgesinin hemen üstüne yerleş (alttan uzaklık)
-                gravity = Gravity.BOTTOM
-                y = ekranYukseklik - ekranYukseklik * ayar.bolgeUst / 100 + 6
+            when {
+                ayar.konum == 1 -> {
+                    gravity = Gravity.TOP
+                    y = (ekranYukseklik * 0.04).toInt()
+                }
+                ayar.bolgeUst < 20 -> {
+                    // Bölge ekranın tepesindeyse üstünde yer yok: bölgenin hemen altına koy
+                    gravity = Gravity.TOP
+                    y = ekranYukseklik * ayar.bolgeAlt / 100 + 6
+                }
+                else -> {
+                    // Altyazı bölgesinin hemen üstüne yerleş (alttan uzaklık).
+                    // Orijinal altyazıyı kapatmıyoruz; kapatırsak OCR onu okuyamaz.
+                    gravity = Gravity.BOTTOM
+                    y = ekranYukseklik - ekranYukseklik * ayar.bolgeUst / 100 + 6
+                }
             }
         }
         wm.addView(l, lp)
         kutu = l; turkce = tr; orijinal = en
     }
 
+    /** Ayarlar değişince şeridi yeni konum/boyutla yeniden kurar; gösterilen metni korur. */
+    fun yenile(ayar: Ayarlar) {
+        val eskiMetin = turkce?.text?.toString()
+        val gorunur = kutu?.visibility == View.VISIBLE
+        kur(ayar)
+        if (gorunur && !eskiMetin.isNullOrEmpty()) goster(eskiMetin, null)
+    }
+
     fun goster(ceviri: String, kaynak: String?) {
         val tr = turkce ?: return
+        if (tr.text?.toString() == ceviri && kutu?.visibility == View.VISIBLE) return // gereksiz yeniden çizim yok
         tr.text = ceviri
         orijinal?.let { o ->
             if (o.visibility != View.GONE) {
@@ -99,8 +117,10 @@ class Katman(private val context: Context, private val ekranYukseklik: Int) {
     fun bilgi(mesaj: String) = goster(mesaj, null)
 
     fun gizle() {
-        kutu?.visibility = View.GONE
+        if (kutu?.visibility != View.GONE) kutu?.visibility = View.GONE
     }
+
+    fun gorunurMu(): Boolean = kutu?.visibility == View.VISIBLE
 
     /** Taranan bölgeyi birkaç saniye yeşil çerçeveyle gösterir. */
     fun cerceveGoster(ustYuzde: Int, altYuzde: Int) {
