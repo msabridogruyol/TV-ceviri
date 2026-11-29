@@ -63,6 +63,8 @@ class CeviriService : Service() {
         const val EYLEM_ACKAPA = "ac_kapa"
         const val EK_KOD = "kod"
         const val EK_VERI = "veri"
+        /** 0 = TV ekranı, 1 = PS5 (Remote Play) */
+        const val EK_KAYNAK = "kaynak"
         private const val KANAL = "ceviri"
         private const val KAYBOLMA_MS = 1500L      // altyazı kaybolunca şeridin gizlenme süresi
         private const val ZORUNLU_OCR_MS = 3000L   // görüntü aynı görünse de en az bu sıklıkla oku
@@ -121,6 +123,9 @@ class CeviriService : Service() {
     private val onbellek = LruCache<String, String>(400)
 
     private var ekranKapaliAlici: BroadcastReceiver? = null
+    private var ps5: Ps5Baglanti? = null
+    private var ps5Modu = false
+    @Volatile private var yuvKare = false
     private var sonBolge = -1
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -135,6 +140,7 @@ class CeviriService : Service() {
         }
         if (calisiyor) return START_NOT_STICKY
 
+        ps5Modu = intent?.getIntExtra(EK_KAYNAK, 0) == 1
         try {
             onPlanaGec()
         } catch (t: Throwable) {
@@ -146,7 +152,7 @@ class CeviriService : Service() {
         val veri: Intent? = if (Build.VERSION.SDK_INT >= 33)
             intent?.getParcelableExtra(EK_VERI, Intent::class.java)
         else @Suppress("DEPRECATION") intent?.getParcelableExtra(EK_VERI)
-        if (veri == null) {
+        if (veri == null && !ps5Modu) {
             Uygulama.mesajKaydet(this, "Ekran kaydı izni alınamadı, tekrar Başlat'a basın.")
             stopSelf(); return START_NOT_STICKY
         }
@@ -175,7 +181,11 @@ class CeviriService : Service() {
         isciHandler = Handler(isci!!.looper)
 
         motorlariHazirla()
-        if (!yakalamayiBaslat(kod, veri)) { stopSelf(); return START_NOT_STICKY }
+        if (ps5Modu) {
+            ps5BaglantisiniBaslat()
+        } else if (veri == null || !yakalamayiBaslat(kod, veri)) {
+            stopSelf(); return START_NOT_STICKY
+        }
         ekranKapaninca()
         calisiyor = true
         Uygulama.hatayiTemizle(this)
@@ -191,12 +201,16 @@ class CeviriService : Service() {
         )
         val bildirim = Notification.Builder(this, KANAL)
             .setContentTitle("TV Çeviri çalışıyor")
-            .setContentText("Altyazılar Türkçeye çevriliyor")
+            .setContentText(if (ps5Modu) "PS5 altyazıları Türkçeye çevriliyor" else "Altyazılar Türkçeye çevriliyor")
             .setSmallIcon(R.drawable.ikon)
             .addAction(Notification.Action.Builder(null, "Durdur", durdur).build())
             .setOngoing(true)
             .build()
-        if (Build.VERSION.SDK_INT >= 29) {
+        if (ps5Modu) {
+            // PS5 modunda ekran kaydı yok: ağdan görüntü alınıyor
+            if (Build.VERSION.SDK_INT >= 34) startForeground(1, bildirim, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            else startForeground(1, bildirim)
+        } else if (Build.VERSION.SDK_INT >= 29) {
             startForeground(1, bildirim, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
         } else {
             startForeground(1, bildirim)
@@ -214,6 +228,11 @@ class CeviriService : Service() {
             ekranG = m.widthPixels; ekranY = m.heightPixels
         }
         if (ekranG <= 0 || ekranY <= 0) { ekranG = 1920; ekranY = 1080 }
+        if (ps5Modu) {
+            // PS5 görüntüsü sabit 1280x720 gelir; bölge yüzdeleri aynen geçerlidir (ikisi de 16:9)
+            yakalaG = Ps5Baglanti.GENISLIK; yakalaY = Ps5Baglanti.YUKSEKLIK
+            return
+        }
         val hedef = if (ayar.netlik == 1) 1920 else 1280
         yakalaG = minOf(hedef, ekranG)
         yakalaY = (ekranY.toLong() * yakalaG / ekranG).toInt()
@@ -288,6 +307,34 @@ class CeviriService : Service() {
 
     // ------------------------------------------------------------------ Yakalama
 
+    private fun ps5BaglantisiniBaslat() {
+        val h = isciHandler ?: return
+        surekliMod = true // PS5 kareleri sürekli akar; ekran kopyası açılıp kapanmaz
+        val b = Ps5Baglanti(Ps5Kayit(this), h, object : Ps5Baglanti.Dinleyici {
+            override fun durum(mesaj: String, hata: Boolean) {
+                if (!calisiyor) return
+                katman?.bilgi(mesaj)
+                // Başarılı durum mesajını kısa süre sonra gizle (altyazı gelirse zaten değişir)
+                ana.postDelayed({ if (sonNormal.isEmpty() && !hata) katman?.gizle() }, 3000)
+            }
+
+            override fun okuyucuHazir(okuyucu: ImageReader, yuvMu: Boolean) {
+                yuvKare = yuvMu
+                okuyucu.setOnImageAvailableListener({ r -> kareGeldi(r) }, h)
+                this@CeviriService.okuyucu = okuyucu
+            }
+
+            override fun bitti(mesaj: String) {
+                Uygulama.mesajKaydet(this@CeviriService, mesaj)
+                katman?.bilgi(mesaj)
+                ana.postDelayed({ stopSelf() }, 8000)
+            }
+        })
+        ps5 = b
+        b.baslat()
+        h.postDelayed(tara, 800)
+    }
+
     private fun yakalamayiBaslat(kod: Int, veri: Intent): Boolean {
         val h = isciHandler ?: return false
         return try {
@@ -353,35 +400,31 @@ class CeviriService : Service() {
     /** İşçi iş parçacığında: yeni kare. İstenmediyse hemen bırakılır. */
     private fun kareGeldi(r: ImageReader) {
         val img = try { r.acquireLatestImage() } catch (t: Throwable) { null } ?: return
+        ps5?.sonKareZamani = System.currentTimeMillis() // PS5: görüntü akıyor mu kontrolü için
         if (!kareBekleniyor || mesgul || !calisiyor) { img.close(); return }
         kareBekleniyor = false
         if (!surekliMod) runCatching { sanalEkran?.surface = null } // ekran kopyalamayı durdur
         // Türkçe paket hazır değilse ya da yeşil çerçeve gösteriliyorsa bu kareyi kullanma
         if (!modelHazir || SystemClock.uptimeMillis() < cerceveBitis) { img.close(); return }
+        var serit: Bitmap? = null
         try {
-            val plane = img.planes[0]
-            val tamG = plane.rowStride / plane.pixelStride
-            var tam = tamBitmap
-            if (tam == null || tam.width != tamG || tam.height != yakalaY) {
-                tam?.recycle()
-                tam = Bitmap.createBitmap(tamG, yakalaY, Bitmap.Config.ARGB_8888)
-                tamBitmap = tam
-            }
-            plane.buffer.rewind()
-            tam!!.copyPixelsFromBuffer(plane.buffer)
+            serit = if (img.format == android.graphics.ImageFormat.YUV_420_888) yuvSerit(img) else rgbaSerit(img)
         } catch (t: Throwable) {
-            return
+            serit = null
         } finally {
             img.close()
         }
-        seritiIsle()
+        if (serit != null) seritiIsle(serit)
     }
 
-    private fun seritiIsle() {
-        val tam = tamBitmap ?: return
-        val ust = yakalaY * ayar.bolgeUst / 100
+    private fun seritSinirlari(): Pair<Int, Int> {
+        val ust = (yakalaY * ayar.bolgeUst / 100).coerceIn(0, yakalaY - 16)
         val alt = (yakalaY * ayar.bolgeAlt / 100).coerceAtMost(yakalaY)
-        val yuk = (alt - ust).coerceAtLeast(16)
+        return ust to (alt - ust).coerceIn(16, yakalaY - ust)
+    }
+
+    /** Aynı şerit bitmap'ini yeniden kullan (yükseklik değişirse yeniden oluştur). */
+    private fun seritBitmapi(yuk: Int): Bitmap {
         var serit = seritBitmap
         if (serit == null || serit.width != yakalaG || serit.height != yuk) {
             serit?.recycle()
@@ -390,10 +433,59 @@ class CeviriService : Service() {
             seritTuval = Canvas(serit)
             oncekiImza = null
         }
-        seritTuval!!.drawBitmap(tam, Rect(0, ust, yakalaG, ust + yuk), Rect(0, 0, yakalaG, yuk), null)
+        return serit!!
+    }
 
+    /** Ekran kaydı (RGBA) karesinden altyazı şeridi. */
+    private fun rgbaSerit(img: android.media.Image): Bitmap {
+        val plane = img.planes[0]
+        val tamG = plane.rowStride / plane.pixelStride
+        var tam = tamBitmap
+        if (tam == null || tam.width != tamG || tam.height != yakalaY) {
+            tam?.recycle()
+            tam = Bitmap.createBitmap(tamG, yakalaY, Bitmap.Config.ARGB_8888)
+            tamBitmap = tam
+        }
+        plane.buffer.rewind()
+        tam!!.copyPixelsFromBuffer(plane.buffer)
+        val (ust, yuk) = seritSinirlari()
+        val serit = seritBitmapi(yuk)
+        seritTuval!!.drawBitmap(tam, Rect(0, ust, yakalaG, ust + yuk), Rect(0, 0, yakalaG, yuk), null)
+        return serit
+    }
+
+    private var griPiksel: IntArray? = null
+
+    /** PS5 (YUV) karesinden altyazı şeridi: yalnızca parlaklık (Y) kanalı, OCR için yeterli. */
+    private fun yuvSerit(img: android.media.Image): Bitmap {
+        val y = img.planes[0]
+        val buf = y.buffer
+        val satirAdim = y.rowStride
+        val pikselAdim = y.pixelStride
+        val kirp = img.cropRect
+        val g = minOf(yakalaG, kirp.width())
+        val (ust, yuk) = seritSinirlari()
+        val serit = seritBitmapi(yuk)
+        var piksel = griPiksel
+        if (piksel == null || piksel.size != yakalaG * yuk) { piksel = IntArray(yakalaG * yuk); griPiksel = piksel }
+        val satir = ByteArray(satirAdim)
+        for (j in 0 until yuk) {
+            val kaynakSatir = (kirp.top + ust + j).coerceAtMost(kirp.bottom - 1)
+            buf.position(kaynakSatir * satirAdim)
+            buf.get(satir, 0, minOf(satirAdim, buf.remaining()))
+            val o = j * yakalaG
+            for (i in 0 until g) {
+                val v = satir[(kirp.left + i) * pikselAdim].toInt() and 0xff
+                piksel[o + i] = (0xff shl 24) or (v shl 16) or (v shl 8) or v
+            }
+        }
+        serit.setPixels(piksel, 0, yakalaG, 0, 0, yakalaG, yuk)
+        return serit
+    }
+
+    private fun seritiIsle(serit: Bitmap) {
         // Hızlı ön kontrol: bölge değişmediyse OCR'a gerek yok
-        val imza = imzaCikar(serit!!)
+        val imza = imzaCikar(serit)
         val simdi = SystemClock.uptimeMillis()
         val onceki = oncekiImza
         oncekiImza = imza
@@ -500,7 +592,7 @@ class CeviriService : Service() {
         siyahSayac++
         kaybolduMu(SystemClock.uptimeMillis())
         // ~6 sn boyunca hep siyah: büyük ihtimalle korumalı (DRM) içerik
-        if (!drmUyarildi && siyahSayac * ayar.aralikMs > 6000) {
+        if (!ps5Modu && !drmUyarildi && siyahSayac * ayar.aralikMs > 6000) {
             drmUyarildi = true
             katman?.bilgi("Bu ekran okunamıyor (korumalı içerik olabilir: Netflix, Disney+ vb.)")
             ana.postDelayed({ if (sonNormal.isEmpty()) katman?.gizle() }, 5000)
@@ -651,6 +743,8 @@ class CeviriService : Service() {
     override fun onDestroy() {
         calisiyor = false
         ana.removeCallbacksAndMessages(null)
+        runCatching { ps5?.durdur() }
+        ps5 = null
         ekranKapaliAlici?.let { runCatching { unregisterReceiver(it) } }
         ekranKapaliAlici = null
         val h = isciHandler

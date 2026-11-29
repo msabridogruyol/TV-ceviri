@@ -8,16 +8,57 @@ on:
 permissions:
   contents: write
 
+env:
+  # PS5 Remote Play kütüphanesi: chiaki-ng (AGPL-3.0), sabit ve denenmiş bir sürüm
+  CHIAKI_REPO: streetpea/chiaki-ng
+  CHIAKI_SHA: 43728af2e639fecb8a7af1cd68c29820a40de973
+  NDK_SURUM: "28.2.13676358"
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
+      - name: chiaki-ng indir
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.CHIAKI_REPO }}
+          ref: ${{ env.CHIAKI_SHA }}
+          path: chiaki-ng
+          submodules: false
+
+      - name: Gerekli alt modüller
+        working-directory: chiaki-ng
+        run: |
+          git submodule update --init --depth 1 third-party/nanopb third-party/jerasure third-party/gf-complete third-party/curl
+          ls third-party/nanopb | head -3
+
+      - name: Sessiz mod (PS5 sesi TV'den zaten geliyor, uygulama ses çalmasın)
+        run: |
+          F=chiaki-ng/android/app/src/main/cpp/chiaki-jni.c
+          sed -i 's|chiaki_session_set_audio_sink(&session->session, &audio_sink);|/* tvceviri: ses kapali */|' "$F"
+          if grep -q "chiaki_session_set_audio_sink(&session->session" "$F"; then echo "Ses yamasi uygulanamadi"; exit 1; fi
+          grep -n "tvceviri: ses kapali" "$F"
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: nanopb için Python paketleri
+        run: pip install protobuf grpcio-tools
+
+      - name: Android NDK ve CMake
+        run: |
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" --install "ndk;${NDK_SURUM}" "cmake;3.22.1" > /dev/null
+          ls "$ANDROID_HOME/ndk"
 
       - uses: gradle/actions/setup-gradle@v4
         with:

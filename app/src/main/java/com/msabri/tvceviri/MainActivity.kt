@@ -51,6 +51,8 @@ class MainActivity : Activity() {
 
     private val IZIN_KODU = 42
     private lateinit var ayar: Ayarlar
+    private lateinit var ps5: Ps5Kayit
+    private var ps5Durum: TextView? = null
     private var font: Typeface? = null
     private val yog by lazy { resources.displayMetrics.density }
 
@@ -70,6 +72,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ayar = Ayarlar(this)
+        ps5 = Ps5Kayit(this)
         font = runCatching { resources.getFont(R.font.montserrat) }.getOrNull()
 
         val ayarEkrani = anaEkran()
@@ -123,6 +126,20 @@ class MainActivity : Activity() {
         durumKart.addView(durumCip, LinearLayout.LayoutParams(-2, -2))
         izinYazisi = yazi("", 13f, 500, SOLUK).apply { setPadding(0, dp(8), 0, 0) }
         durumKart.addView(izinYazisi)
+
+        durumKart.addView(android.widget.Space(this), LinearLayout.LayoutParams(1, dp(10)))
+        ayarSatiri(durumKart, "Çevrilecek görüntü", {
+            if (ps5.kaynak == 1) "PS5 (Remote Play)" else "TV ekranı"
+        }) {
+            ps5.kaynak += it
+            durumYaz()
+        }
+        val ps5Satir = eylemSatiri("PS5 bağlantısı", "Kur  ›") {
+            startActivity(Intent(this, Ps5Activity::class.java))
+        }
+        durumKart.addView(ps5Satir)
+        ps5Durum = yazi("", 12f, 500, SOLUK).apply { setPadding(dp(14), 0, 0, 0) }
+        durumKart.addView(ps5Durum)
 
         val dugmeler = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(14), 0, 0) }
         baslatBtn = dugme("▶  Çeviriyi başlat", birincil = true) { baslat() }
@@ -208,8 +225,8 @@ class MainActivity : Activity() {
         }
         rKart.addView(yazi(
             "Başlatınca 5 sn yeşil çerçeve okunan bölgeyi gösterir; altyazı içinde kalmalı. " +
-                "Netlik değişikliği için Durdur → Başlat. Netflix/Disney+ gibi korumalı uygulamalar okunamaz; " +
-                "PS5 (HDMI) desteği sonraki sürümde.",
+                "Netlik değişikliği için Durdur → Başlat. TV ekranı modunda Netflix/Disney+ gibi korumalı uygulamalar okunamaz. " +
+                "PS5 oyunları için üstten 'Çevrilecek görüntü: PS5' seçin.",
             12f, 500, SOLUK
         ).apply { setPadding(dp(4), dp(10), dp(4), 0) })
         sag.addView(rKart)
@@ -423,6 +440,11 @@ class MainActivity : Activity() {
             cornerRadius = dp(20).toFloat()
             setColor(Color.argb(40, Color.red(renk), Color.green(renk), Color.blue(renk)))
         }
+        ps5Durum?.text = when {
+            ps5.eslesmisMi -> "Eşleşti ✓  ${ps5.ad.ifEmpty { "PS5" }} (${ps5.adres})"
+            else -> "Henüz eşleştirilmedi (PS5 için gerekli)"
+        }
+        ps5Durum?.setTextColor(if (ps5.eslesmisMi) YESIL else SOLUK)
         val katmanIzni = Settings.canDrawOverlays(this)
         izinYazisi.text = if (katmanIzni) "Ekran üstünde gösterme izni: var ✓"
         else "Ekran üstünde gösterme izni: YOK ✗  (Başlat'a basınca izin ekranı açılır)"
@@ -506,6 +528,23 @@ class MainActivity : Activity() {
         }
         if (CeviriService.calisiyor) {
             izinYazisi.text = "Zaten çalışıyor."
+            return
+        }
+        if (ps5.kaynak == 1) {
+            if (!ps5.eslesmisMi) {
+                izinYazisi.text = "PS5 henüz eşleştirilmedi: kurulum ekranı açılıyor."
+                startActivity(Intent(this, Ps5Activity::class.java))
+                return
+            }
+            // PS5 modunda ekran kaydı izni gerekmez: görüntü ağdan gelir
+            try {
+                startForegroundService(Intent(this, CeviriService::class.java).putExtra(CeviriService.EK_KAYNAK, 1))
+            } catch (t: Throwable) {
+                Uygulama.hataKaydet(this, "Çeviri hizmeti başlatılamadı", t)
+                durumYaz()
+                return
+            }
+            moveTaskToBack(true)
             return
         }
         val mpm = getSystemService(MediaProjectionManager::class.java)

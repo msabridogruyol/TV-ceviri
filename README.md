@@ -27,3 +27,8 @@ Güncelleme: aynı adresi Downloader'da tekrar açıp kurun (ayarlar korunur).
 - Netflix, Disney+, Prime gibi DRM'li içerik ekran kaydında siyah görünür → çevrilemez.
 - HDMI girişi (PS5) ekran kaydına girmez → Sürüm 2 gerekir.
 - Çeviri kalitesi Google ML Kit çevrimdışı modeline bağlıdır.
+
+## PS5 desteği ve lisans
+PS5 Remote Play bağlantısı için açık kaynak [chiaki-ng](https://github.com/streetpea/chiaki-ng) kütüphanesi
+(AGPL-3.0) kullanılır; derleme sırasında sabit bir sürümü indirilir. Bu nedenle uygulamanın kaynak kodu da
+herkese açıktır. Bu proje Sony Interactive Entertainment tarafından onaylanmamıştır.
