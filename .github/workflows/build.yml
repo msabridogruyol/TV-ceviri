@@ -50,8 +50,12 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: nanopb için Python paketleri
-        run: pip install protobuf grpcio-tools
+      - name: nanopb için protoc ve Python paketleri
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq protobuf-compiler
+          protoc --version
+          pip install protobuf grpcio-tools
 
       - name: Android NDK ve CMake
         run: |
