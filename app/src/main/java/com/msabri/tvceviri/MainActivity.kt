@@ -197,7 +197,10 @@ class MainActivity : Activity() {
         hataYazisi = yazi("", 12f, 500, KIRMIZI).apply { setPadding(dp(4), dp(10), 0, 0) }
         sol.addView(hataYazisi)
         sol.addView(yazi("Mustafa Sabri Doğruyol tarafından yapılmıştır  •  İyi Oyunlar! 🎮", 12f, 600, LAVANTA).apply {
-            setPadding(dp(4), dp(14), 0, dp(8))
+            setPadding(dp(4), dp(14), 0, 0)
+        })
+        sol.addView(yazi("İletişim: info@msabridogruyol.com", 12f, 500, SOLUK).apply {
+            setPadding(dp(4), dp(2), 0, dp(8))
         })
 
         satir.addView(ScrollView(this).apply {
@@ -459,6 +462,9 @@ class MainActivity : Activity() {
         })
         kutu.addView(yazi("Mustafa Sabri Doğruyol tarafından yapılmıştır", 15f, 500, SOLUK).apply {
             gravity = Gravity.CENTER
+        })
+        kutu.addView(yazi("info@msabridogruyol.com", 13f, 500, SOLUK).apply {
+            gravity = Gravity.CENTER; setPadding(0, dp(4), 0, 0)
         })
         return kutu
     }

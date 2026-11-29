@@ -1,6 +1,7 @@
 # TV Çeviri — Oyunlarda Anlık Türkçe Altyazı
 
 *Mustafa Sabri Doğruyol tarafından yapılmıştır — İyi Oyunlar! 🎮*
+📧 İletişim: **info@msabridogruyol.com**
 
 İngilizce oyun altyazılarını **anında Türkçeye çevirir** ve TV'de, altyazının yerinde gösterir.
 Ücretsizdir, reklam yoktur.
@@ -109,6 +110,13 @@ Evet. İnternet varken daha kaliteli çeviri kullanılır, yoksa TV'deki hazır 
 
 **Şifrem güvende mi?**
 Şifreniz uygulamaya hiç girilmez; girişi Sony'nin kendi sayfasında yaparsınız. Uygulama yalnızca hesap kimlik numarasını saklar.
+
+---
+
+## İletişim
+
+Soru, öneri ya da sorun bildirmek için: **info@msabridogruyol.com**
+Sorun bildirirken ekranın fotoğrafını (varsa uygulamadaki kırmızı hata yazısını ya da PS5 bağlantı günlüğünü) eklerseniz daha hızlı yardımcı olunur.
 
 ---
 
