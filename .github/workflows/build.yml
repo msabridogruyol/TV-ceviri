@@ -83,7 +83,14 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: son
-          name: "Son surum (derleme ${{ github.run_number }})"
-          body: "TV'ye kurmak icin: Downloader uygulamasina su adresi yazin -> https://github.com/${{ github.repository }}/releases/download/son/tv-ceviri.apk"
+          name: "TV Çeviri — son sürüm (derleme ${{ github.run_number }})"
+          body: |
+            **Nasıl kurulur?**
+            1. TV'de Play Store'dan **Downloader** uygulamasını kurun.
+            2. Downloader'a şu adresi yazıp **Go**'ya basın:
+               `github.com/msabridogruyol/TV-ceviri/releases/download/son/tv-ceviri.apk`
+            3. **Yükle**'ye basın. Güncellerken aynı adımları tekrarlayın, ayarlarınız silinmez.
+
+            Ayrıntılı kullanım için ana sayfadaki anlatıma bakın.
           files: tv-ceviri.apk
           make_latest: true
