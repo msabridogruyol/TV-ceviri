@@ -912,7 +912,10 @@ class CeviriService : Service() {
      * Sıra: oyun sözlüğü → önbellek → Türkçe harf kontrolü → dil tanıma → çeviri.
      */
     private fun tekCevir(parca: String, sonuc: (String?) -> Unit) {
-        OyunProfili.bul(ayar.oyunId).sozlukteBul(parca)?.let { sonuc(it); return }
+        val profil = OyunProfili.bul(ayar.oyunId)
+        profil.sozlukteBul(parca)?.let { sonuc(it); return }
+        // Satırın tamamı bir ad ("Grove Street", "Ghost"): çevrilmeden aynen kalır
+        IsimKoruma.tamAd(parca, profil)?.let { sonuc(it); return }
         OyunSozlugu.bul(parca)?.let { sonuc(it); return }
         // Tatoeba: insan çevirisi kısa günlük cümleler (oyun replikleri için)
         GenelPaket.bul(parca)?.let { sonuc(it); return }
@@ -954,12 +957,22 @@ class CeviriService : Service() {
         // İnternet varsa önce Google Çeviri (daha kaliteli); hata/yavaşlıkta cihazdaki modele dön
         val cevirYap = {
             if (ayar.cevrimici && CevrimiciCeviri.kullanilabilir) {
-                CevrimiciCeviri.cevir(Argo.duzelt(cumleDuzenle(parca))) { tr ->
-                    if (tr != null) {
-                        onbellek.put(anahtar, tr)
-                        if (kalici.length >= 4) bellek().ekle(kalici, tr, yapayZeka = false)
-                        sonuc(tr)
-                    } else cevrimdisi()
+                val kaydet: (String) -> Unit = { tr ->
+                    onbellek.put(anahtar, tr)
+                    if (kalici.length >= 4) bellek().ekle(kalici, tr, yapayZeka = false)
+                    sonuc(tr)
+                }
+                val duz = Argo.duzelt(cumleDuzenle(parca))
+                val maske = IsimKoruma.maskele(duz, profil)
+                if (maske == null) {
+                    CevrimiciCeviri.cevir(duz) { tr -> if (tr != null) kaydet(tr) else cevrimdisi() }
+                } else {
+                    // Adlar yer tutucuyla korunur; yer tutucu bozulursa maskesiz çeviriye dön
+                    CevrimiciCeviri.cevir(maske.metin) { tr ->
+                        val acik = tr?.let { IsimKoruma.ac(it, maske) }
+                        if (acik != null) kaydet(acik)
+                        else CevrimiciCeviri.cevir(duz) { tr2 -> if (tr2 != null) kaydet(tr2) else cevrimdisi() }
+                    }
                 }
             } else cevrimdisi()
         }
