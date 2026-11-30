@@ -1037,7 +1037,7 @@ class CeviriService : Service() {
         val sabit = arrayOfNulls<String>(parcalar.size)
         val atla = BooleanArray(parcalar.size)
         parcalar.forEachIndexed { i, (_, p) ->
-            val sozluk = duz().bul(p) ?: profil.sozlukteBul(p) ?: OyunSozlugu.bul(p) ?: GenelPaket.bul(p)
+            val sozluk = yerelTek(p, profil) ?: Bilesik.bul(p) { yerelTek(it, profil) }
             if (sozluk != null) sabit[i] = sozluk else if (turkceGibi(p)) atla[i] = true
         }
         val bel = bellek()
@@ -1166,6 +1166,8 @@ class CeviriService : Service() {
         OyunSozlugu.bul(parca)?.let { sonuc(it); return }
         // Tatoeba: insan çevirisi kısa günlük cümleler (oyun replikleri için)
         GenelPaket.bul(parca)?.let { sonuc(it); return }
+        // Birleşik satır: "Get down! They're coming!" / "Okay, let's go." → parçalar sözlükten
+        Bilesik.bul(parca) { yerelTek(it, profil) }?.let { sonuc(it); return }
         // Konuşmacı adı ("JOEL: ...", "Mio: ...") çevrilmez; yalnızca konuşma çevrilir
         val konusmaci = KONUSMACI.matchEntire(parca)
         if (konusmaci != null) {
@@ -1279,6 +1281,10 @@ class CeviriService : Service() {
      * Yerelde (internete gitmeden) bulunabilen çeviri: oyun sözlüğü, ad, genel sözlük, hazır cümle paketi,
      * çeviri hafızası, önbellek. ATLA = çevrilmeyecek (zaten Türkçe), null = yerelde yok.
      */
+    /** Tek parça için yerel sözlük zinciri: düzeltme → oyun paketi → oyun sözlüğü → hazır cümle paketi */
+    private fun yerelTek(p: String, profil: OyunProfili): String? =
+        duz().bul(p) ?: profil.sozlukteBul(p) ?: OyunSozlugu.bul(p) ?: GenelPaket.bul(p)
+
     private fun yerelBul(parca: String): String? {
         val profil = OyunProfili.bul(ayar.oyunId)
         duz().bul(parca)?.let { return it }
@@ -1286,6 +1292,7 @@ class CeviriService : Service() {
         IsimKoruma.tamAd(parca, profil)?.let { return it }
         OyunSozlugu.bul(parca)?.let { return it }
         GenelPaket.bul(parca)?.let { return it }
+        Bilesik.bul(parca) { yerelTek(it, profil) }?.let { return it }
         bellek().bul(sadelestir(parca))?.let { return it }
         onbellek.get("p:" + sadelestir(parca))?.let { return it }
         if (turkceGibi(parca)) return ATLA
