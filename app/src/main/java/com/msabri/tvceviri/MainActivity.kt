@@ -564,14 +564,17 @@ class MainActivity : Activity() {
         }
         android.app.AlertDialog.Builder(this)
             .setTitle("Hangi oyun?")
-            .setMessage("Yapay zekâ internette oyunun adlarını ve terimlerini arayıp Türkçe paket hazırlar (30-90 sn).")
+            .setMessage("Yapay zekâ internette oyunun adlarını ve terimlerini araştırıp Türkçe paket hazırlar (1-3 dk). Oyunun tam adını yazın.")
             .setView(giris)
             .setPositiveButton("Oluştur") { _, _ ->
                 val ad = giris.text.toString().trim()
                 if (ad.length < 2) return@setPositiveButton
                 durum.text = "Hazırlanıyor…"
                 hataYazisi?.text = "\"$ad\" için paket hazırlanıyor, lütfen bekleyin (30-90 sn)…"
-                PaketOlusturucu.olustur(ayar.geminiAnahtar, ad) { paket, hata ->
+                PaketOlusturucu.olustur(ayar.geminiAnahtar, ad, { adim ->
+                    durum.text = adim.substring(0, 3)
+                    hataYazisi?.text = "\"$ad\": $adim (toplam 1-3 dk)"
+                }) { paket, hata ->
                     durum.text = "Yapay zekâ ›"
                     if (paket == null) { hataYazisi?.text = hata; return@olustur }
                     val p = runCatching { PaketYonetici.yerelKaydet(paket) }.getOrNull()
