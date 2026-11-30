@@ -244,9 +244,9 @@ class MainActivity : Activity() {
             .apply { setPadding(dp(4), 0, 0, dp(8)) })
         oyunSatirlari = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         oKartOyun.addView(oyunSatirlari)
-        lateinit var yzSatir: LinearLayout
-        yzSatir = eylemSatiri("Listede olmayan oyunu ekle ✨", "Yapay zekâ ›") { yeniOyunSor(yzSatir.getChildAt(1) as TextView) }
-        oKartOyun.addView(yzSatir)
+        lateinit var yeniOyunSatir: LinearLayout
+        yeniOyunSatir = eylemSatiri("Listede olmayan oyunu ekle ✨", "Yapay zekâ ›") { yeniOyunSor(yeniOyunSatir.getChildAt(1) as TextView) }
+        oKartOyun.addView(yeniOyunSatir)
         sag.addView(oKartOyun)
         oyunlariCiz()
         PaketYonetici.guncelle { oyunlariCiz() }
