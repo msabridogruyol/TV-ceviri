@@ -358,6 +358,7 @@ class CeviriService : Service() {
     }
 
     private fun ayarlariUygula() {
+        if (calisiyor) onYukle()
         if (!calisiyor) return
         try {
             katman?.yenile(ayar)
@@ -394,9 +395,29 @@ class CeviriService : Service() {
 
     // ------------------------------------------------------------------ Motorlar
 
+    /** Google bağlantısını sıcak tut: uzun sessizlikten sonraki ilk altyazıda bağlantı kurulumu beklenmesin. */
+    private val sicakTut = object : Runnable {
+        override fun run() {
+            if (!calisiyor) return
+            if (!uyuyor && !duraklatildi && ayar.cevrimici) CevrimiciCeviri.sicakTut()
+            ana.postDelayed(this, 45_000)
+        }
+    }
+
+    /** Oyunun hafızası, düzeltmeleri ve ad listesi ilk altyazıdan ÖNCE yüklensin (ilk satırda disk beklenmesin). */
+    private fun onYukle() {
+        runCatching {
+            bellek(); duz()
+            val profil = OyunProfili.bul(ayar.oyunId)
+            Thread { runCatching { IsimKoruma.maskele("warm up", profil) } }.start()
+        }
+    }
+
     private fun motorlariHazirla() {
         GenelPaket.hazirla(this)
         if (ayar.cevrimici) CevrimiciCeviri.isit()
+        ana.removeCallbacks(sicakTut); ana.postDelayed(sicakTut, 45_000)
+        onYukle()
         tanima = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
         dilTanima = runCatching { LanguageIdentification.getClient() }.getOrNull()
         cevirmen = Translation.getClient(
@@ -686,8 +707,9 @@ class CeviriService : Service() {
         val t = tanima ?: return
         mesgul = true
         sonOcrZamani = simdi
-        // Küçük altyazıları daha doğru okumak için şeridi büyüt (720p/1280 yakalamada 1,6 kat)
-        val olcek = if (yakalaG <= 1280) 1.6f else 1.0f
+        // Küçük altyazıları daha doğru okumak için şeridi büyüt (720p/1280 yakalamada 1,6 kat).
+        // Yazı zaten büyükse büyütme atlanır: yazı tanıma ~2,5 kat daha az piksel işler.
+        val olcek = if (yakalaG <= 1280 && !buyukYazi) 1.6f else 1.0f
         val okunacak = if (olcek > 1f) buyut(serit, olcek) else serit
         try {
             t.process(InputImage.fromBitmap(okunacak, 0))
@@ -709,12 +731,32 @@ class CeviriService : Service() {
                             Satir(it.text.trim(), r)
                         }
                         .filter { satirGecerli(it.metin) }
+                    yaziBoyutunuIzle(satirlar, olcek)
                     metinGeldi(satirlar)
                 }
                 .addOnFailureListener { /* tek kare hatası: sonraki taramada tekrar denenir */ }
                 .addOnCompleteListener { mesgul = false }
         } catch (t2: Throwable) {
             mesgul = false
+        }
+    }
+
+    // Uyarlanır büyütme: son okumalardaki satır yüksekliği (yakalama pikseli)
+    @Volatile private var buyukYazi = false
+    private var buyukSayac = 0
+
+    private fun yaziBoyutunuIzle(satirlar: List<Satir>, olcek: Float) {
+        if (yakalaG > 1280) return
+        if (satirlar.isEmpty()) {
+            // Büyütmesiz okumada hiç yazı çıkmadıysa küçük yazı kaçmış olabilir: büyütmeye dön
+            if (olcek == 1f) { buyukYazi = false; buyukSayac = 0 }
+            return
+        }
+        val yukseklik = satirlar.map { it.kutu.height() }.sorted()[satirlar.size / 2]
+        when {
+            yukseklik >= 26 -> { buyukSayac++; if (buyukSayac >= 3) buyukYazi = true }
+            yukseklik < 22 -> { buyukSayac = 0; buyukYazi = false }
+            else -> buyukSayac = 0
         }
     }
 
@@ -890,7 +932,7 @@ class CeviriService : Service() {
         if (!ayar.tanilama) return
         katman?.tanilama(
             "Okunan: ${sonOkunan.ifEmpty { "(yazı yok)" }.replace("\n", " / ").take(160)}\n" +
-                "Okuma: $sonOcrSure ms • $sonCeviriBilgi • Ekran: ${if (bolunmusEkran) "bölünmüş ◀▶" else "tek"}"
+                "Okuma: $sonOcrSure ms • $sonCeviriBilgi • Ekran: ${if (bolunmusEkran) "bölünmüş ◀▶" else "tek"} • Büyütme: ${if (yakalaG <= 1280 && !buyukYazi) "1,6x" else "yok"}"
         )
     }
 

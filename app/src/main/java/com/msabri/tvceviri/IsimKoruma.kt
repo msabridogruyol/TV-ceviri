@@ -7,8 +7,8 @@ package com.msabri.tvceviri
 object IsimKoruma {
     class Maske(val metin: String, val adlar: List<String>)
 
-    private var sonProfil: OyunProfili? = null
-    private var sirali: List<String> = emptyList()
+    @Volatile private var sonProfil: OyunProfili? = null
+    @Volatile private var sirali: List<String> = emptyList()
 
     private fun adlar(profil: OyunProfili): List<String> {
         if (sonProfil !== profil) {

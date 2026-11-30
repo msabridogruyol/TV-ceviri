@@ -60,9 +60,18 @@ object CevrimiciCeviri {
         havuz.execute { runCatching { istekHam("ok") } }
     }
 
+    @Volatile private var sonIstek = 0L
+
+    /** Son 40 sn'de hiç istek yapılmadıysa küçük bir istekle bağlantıyı açık tut. */
+    fun sicakTut() {
+        if (System.currentTimeMillis() - sonIstek < 40_000) return
+        isit()
+    }
+
     private fun istek(metin: String): String? = istekHam(metin)?.trim()?.ifEmpty { null }
 
     private fun istekHam(metin: String): String? {
+        sonIstek = System.currentTimeMillis()
         val url = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=tr&dt=t&q=" +
             URLEncoder.encode(metin, "UTF-8")
         val b = (URL(url).openConnection() as HttpURLConnection).apply {
