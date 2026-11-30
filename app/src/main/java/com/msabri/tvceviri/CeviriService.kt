@@ -381,6 +381,10 @@ class CeviriService : Service() {
         })
         ps5 = b
         b.baslat()
+        // Oyun otomatik tanıma: PS5'te açık oyuna göre paket seç
+        if (ayar.otomatikOyun) runCatching {
+            tanima5 = OyunTanima(Ps5Kayit(this).adres) { uyg -> oyunAlgilandi(uyg) }.also { it.baslat() }
+        }
         h.postDelayed(tara, 800)
     }
 
@@ -682,22 +686,35 @@ class CeviriService : Service() {
      * Satırları ekrandaki yerlerine göre gruplar. Bölünmüş ekranda (iki yarıda ayrı yazı, ortadan geçen
      * satır yok) sol ve sağ ayrı gruptur. Her grupta satırlar anlamına göre parçalanır (bkz. bolumle).
      */
+    /**
+     * Satırları ekran yarılarına göre gruplar (iki kişilik / bölünmüş ekran).
+     *  • Her satır merkezine göre sola ya da sağa atanır; ortayı kesen geniş satırlar (ara sahne altyazısı) ayrı grup olur.
+     *  • Yalnızca iki tarafta da yazı varsa bölünmüş sayılır; yoksa tüm satırlar tek grup (normal altyazı).
+     * Önceden tek bir satır ortayı biraz aşınca iki oyuncunun cümleleri birbirine karışıp tek cümle gibi çevriliyordu.
+     */
     private fun grupla(satirlar: List<Satir>): List<Grup> {
         if (satirlar.isEmpty()) return emptyList()
         val orta = yakalaG / 2
         val payi = yakalaG / 50
-        val sol = satirlar.filter { it.kutu.right <= orta + payi }
-        val sag = satirlar.filter { it.kutu.left >= orta - payi }
-        val bolunmus = sol.isNotEmpty() && sag.isNotEmpty() && sol.size + sag.size == satirlar.size
-        val kumeler = if (bolunmus) listOf(sol, sag) else listOf(satirlar)
+        // Ortayı kesen VE merkezi ortada olan satır = ara sahne altyazısı (merkezi bir yarıdaysa o oyuncunundur)
+        val kesen = satirlar.filter {
+            it.kutu.left < orta - payi && it.kutu.right > orta + payi && abs(it.kutu.centerX() - orta) < yakalaG * 6 / 100
+        }
+        val kalan = satirlar - kesen.toSet()
+        val sol = kalan.filter { it.kutu.centerX() < orta }
+        val sag = kalan.filter { it.kutu.centerX() >= orta }
+        val bolunmus = sol.isNotEmpty() && sag.isNotEmpty()
+        val kumeler: List<Pair<List<Satir>, Boolean>> =
+            if (bolunmus) listOf(sol to true, kesen to false, sag to true).filter { it.first.isNotEmpty() }
+            else listOf(satirlar to false)
         val sx = ekranG.toFloat() / yakalaG
         val sy = ekranY.toFloat() / yakalaY
-        return kumeler.mapNotNull { kume ->
+        return kumeler.mapNotNull { (kume, yarim) ->
             val metin = bolumle(kume.map { it.metin }).joinToString("\n")
             if (metin.length < 3) return@mapNotNull null
             val r = android.graphics.Rect(kume[0].kutu)
             kume.forEach { r.union(it.kutu) }
-            Grup(metin, android.graphics.Rect((r.left * sx).toInt(), (r.top * sy).toInt(), (r.right * sx).toInt(), (r.bottom * sy).toInt()), bolunmus)
+            Grup(metin, android.graphics.Rect((r.left * sx).toInt(), (r.top * sy).toInt(), (r.right * sx).toInt(), (r.bottom * sy).toInt()), yarim)
         }
     }
 
@@ -915,7 +932,13 @@ class CeviriService : Service() {
         } else {
             yerinde?.gizle()
             val orijinal = gruplar.joinToString("\n") { it.metin }
-            katman?.goster(grupCeviri.filter { it.isNotEmpty() }.joinToString("\n"), orijinal)
+            // Bölünmüş ekranda şerit gösteriminde hangi oyuncunun yazısı olduğu belli olsun: ◀ sol, ▶ sağ
+            val ortaX = ekranG / 2
+            val satirlar2 = gruplar.indices.filter { grupCeviri[it].isNotEmpty() }.map { gi ->
+                val g = gruplar[gi]
+                if (!g.yarim) grupCeviri[gi] else (if (g.alan.centerX() < ortaX) "◀ " else "▶ ") + grupCeviri[gi].replace("\n", " ")
+            }
+            katman?.goster(satirlar2.joinToString("\n"), orijinal)
         }
     }
 
@@ -1222,8 +1245,33 @@ class CeviriService : Service() {
 
     // ------------------------------------------------------------------ Kapatma
 
+    private var tanima5: OyunTanima? = null
+
+    /** PS5'te açılan oyun değişti: paketi varsa seç (gerekirse indir), yoksa bilgi ver. */
+    private fun oyunAlgilandi(uygulama: String) {
+        if (!calisiyor) return
+        val id = OyunTanima.eslestir(uygulama)
+        if (id == null) {
+            if (ayar.oyunId != "genel") { ayar.oyunId = "genel"; ayarlariUygula() }
+            katman?.bilgi("🎮 $uygulama — paketi yok, genel çeviri. (Oyunlarım > yapay zekâyla ekleyebilirsin)")
+            ana.postDelayed({ if (sonNormal.isEmpty()) katman?.gizle() }, 5000)
+            return
+        }
+        if (id == ayar.oyunId) return
+        PaketYonetici.ekle(id) { hata ->
+            if (!calisiyor || hata != null) return@ekle
+            val p = OyunProfili.bul(id)
+            ayar.oyunId = p.id
+            ayar.bolgeAlt = 100; ayar.bolgeUst = p.bolgeUst; ayar.bolgeAlt = p.bolgeAlt
+            ayarlariUygula()
+            katman?.bilgi("🎮 ${p.ad} algılandı — oyun paketi açık ✓")
+            ana.postDelayed({ if (sonNormal.isEmpty()) katman?.gizle() }, 3000)
+        }
+    }
+
     override fun onDestroy() {
         calisiyor = false
+        tanima5?.durdur(); tanima5 = null
         ana.removeCallbacksAndMessages(null)
         runCatching { ps5?.durdur() }
         ps5 = null

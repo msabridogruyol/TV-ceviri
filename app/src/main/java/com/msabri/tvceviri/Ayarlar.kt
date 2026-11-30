@@ -106,6 +106,11 @@ class Ayarlar(context: Context) {
         set(v) = p.edit().putInt("ps5Kalite", v.mod(2)).apply()
 
     /** Seçili oyun profili (OyunProfili.id) */
+    /** PS5'te açılan oyunu tanıyıp paketini kendiliğinden seç */
+    var otomatikOyun: Boolean
+        get() = p.getBoolean("otomatikOyun", true)
+        set(v) = p.edit().putBoolean("otomatikOyun", v).apply()
+
     var oyunTus: Int
         get() = p.getInt("oyunTus", android.view.KeyEvent.KEYCODE_PROG_YELLOW)
         set(v) = p.edit().putInt("oyunTus", v).apply()

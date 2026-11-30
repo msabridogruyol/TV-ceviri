@@ -244,6 +244,9 @@ class MainActivity : Activity() {
             .apply { setPadding(dp(4), 0, 0, dp(8)) })
         oyunSatirlari = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         oKartOyun.addView(oyunSatirlari)
+        ayarSatiri(oKartOyun, "PS5'te oyunu otomatik tanı", { if (ayar.otomatikOyun) "Açık" else "Kapalı" }) {
+            ayar.otomatikOyun = !ayar.otomatikOyun
+        }
         lateinit var yeniOyunSatir: LinearLayout
         yeniOyunSatir = eylemSatiri("Listede olmayan oyunu ekle ✨", "Yapay zekâ ›") { yeniOyunSor(yeniOyunSatir.getChildAt(1) as TextView) }
         oKartOyun.addView(yeniOyunSatir)
