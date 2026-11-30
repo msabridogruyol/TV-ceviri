@@ -202,6 +202,8 @@ class MainActivity : Activity() {
             "Altyazı çevirisini açar/kapatır. Çeviri kapalıyken basınca uygulamayı açıp çeviriyi başlatır."))
         rKartTus.addView(tusAciklama(Color.rgb(34, 197, 94), "Yeşil tuş",
             "Ekrandaki tüm yazıları (menüler dahil) çevirip kendi yerlerinde gösterir. Tekrar basınca ya da 20 sn sonra kapanır."))
+        rKartTus.addView(tusAciklama(Color.rgb(234, 179, 8), "Sarı tuş",
+            "Oyun seçer: Genel çeviri ya da GTA 5, MW2, Sims 4… Sarı/▲▼ ile değiştir, OK ile seç. Seçilen oyunun adları, terimleri ve çeviri hafızası kullanılır."))
         rKartTus.addView(yazi("Tuşları yukarıdaki satırlardan değiştirebilirsiniz. Kısayolun çalışması için bir kez 'Kısayolu etkinleştir' gerekir.",
             12f, 500, SOLUK).apply { setPadding(dp(4), dp(6), 0, 0) })
         sol.addView(rKartTus)
@@ -688,6 +690,7 @@ class MainActivity : Activity() {
                             ayar.menuTus = kod
                             if (ayar.kisayolTus == kod) ayar.kisayolTus = android.view.KeyEvent.KEYCODE_UNKNOWN
                         }
+                        if (ayar.oyunTus == kod) ayar.oyunTus = android.view.KeyEvent.KEYCODE_UNKNOWN
                         tusOgreniliyor = false
                     }
                 }

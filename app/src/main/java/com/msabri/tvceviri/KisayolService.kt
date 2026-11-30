@@ -16,10 +16,37 @@ import android.view.accessibility.AccessibilityEvent
  */
 class KisayolService : AccessibilityService() {
 
+    private var secici: OyunSecici? = null
+
     override fun onKeyEvent(event: KeyEvent): Boolean {
         val ayar = Ayarlar(this)
         val kod = event.keyCode
         if (kod == KeyEvent.KEYCODE_UNKNOWN) return false
+        val oyunTusu = kod == ayar.oyunTus
+        // Oyun seçici açıkken yön/OK/geri tuşları seçiciye gider, oyuna gitmez
+        val s = secici
+        if (s != null && s.acik) {
+            val ilgili = oyunTusu || kod in listOf(
+                KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_CENTER,
+                KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_BACK
+            )
+            if (!ilgili) return false
+            if (event.action == KeyEvent.ACTION_DOWN) runCatching {
+                when (kod) {
+                    KeyEvent.KEYCODE_DPAD_UP -> s.ileri(-1)
+                    KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> if (event.repeatCount == 0) s.uygula()
+                    KeyEvent.KEYCODE_BACK -> if (event.repeatCount == 0) s.kapat()
+                    else -> s.ileri(1)
+                }
+            }
+            return true
+        }
+        if (oyunTusu) {
+            if (event.action == KeyEvent.ACTION_UP && event.repeatCount == 0) runCatching {
+                (secici ?: OyunSecici(this).also { secici = it }).ac()
+            }.onFailure { Uygulama.hataKaydet(this, "Oyun seçici açılamadı", it) }
+            return true
+        }
         val altyazi = kod == ayar.kisayolTus
         val sayfa = kod == ayar.menuTus
         if (!altyazi && !sayfa) return false
@@ -47,6 +74,7 @@ class KisayolService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
     override fun onInterrupt() {}
+    override fun onDestroy() { secici?.kapat(); super.onDestroy() }
 
     companion object {
         fun etkinMi(context: Context): Boolean {
