@@ -64,6 +64,7 @@ class CeviriService : Service() {
         /** Yeşil tuş: o anki ekranın tamamını çevir / çevirileri kapat */
         const val EYLEM_SAYFA = "sayfa"
         const val EYLEM_GECMIS = "gecmis"
+        const val EK_OTOMATIK = "otomatik"
         private const val SAYFA_SURESI_MS = 20_000L
         /** "AD: konuşma" biçimi (ad en çok 3 kelime, büyük harfle başlar) */
         private val KONUSMACI = Regex("^([A-ZÇĞİÖŞÜ][\\p{L}.'’-]*(?: [A-ZÇĞİÖŞÜ][\\p{L}.'’-]*){0,2}):\\s+(.+)$")
@@ -245,6 +246,7 @@ class CeviriService : Service() {
         if (calisiyor) return START_NOT_STICKY
 
         ps5Modu = intent?.getIntExtra(EK_KAYNAK, 0) == 1
+        otomatikMod = ps5Modu && intent?.getBooleanExtra(EK_OTOMATIK, false) == true
         try {
             onPlanaGec()
         } catch (t: Throwable) {
@@ -273,9 +275,10 @@ class CeviriService : Service() {
         try {
             katman = Katman(this, ekranY).also {
                 it.kur(ayar)
-                it.bilgi("TV Çeviri başladı • Türkçe paket hazırlanıyor…")
+                // Otomatik başlatmada sessiz: TV'de başka bir şey izlenirken ekrana yazı/çerçeve çıkmasın
+                if (!otomatikMod) it.bilgi("TV Çeviri başladı • Türkçe paket hazırlanıyor…")
             }
-            cerceveyiGoster(5000)
+            if (!otomatikMod) cerceveyiGoster(5000)
         } catch (t: Throwable) {
             Uygulama.hataKaydet(this, "Ekran üstü şerit açılamadı", t)
             stopSelf(); return START_NOT_STICKY
@@ -430,6 +433,8 @@ class CeviriService : Service() {
         val b = Ps5Baglanti(Ps5Kayit(this), ayar.ps5Kalite == 1, h, object : Ps5Baglanti.Dinleyici {
             override fun durum(mesaj: String, hata: Boolean) {
                 if (!calisiyor) return
+                // Otomatik modda bağlantı hataları gösterilmez (PS5 kapalı olabilir, açılınca kendiliğinden bağlanır)
+                if (otomatikMod && hata) return
                 katman?.bilgi(mesaj)
                 // Başarılı durum mesajını kısa süre sonra gizle (altyazı gelirse zaten değişir)
                 ana.postDelayed({ if (sonNormal.isEmpty() && !hata) katman?.gizle() }, 3000)
@@ -448,6 +453,7 @@ class CeviriService : Service() {
             }
         })
         ps5 = b
+        b.uyandirmaIzni = !otomatikMod
         b.baslat()
         // Oyun otomatik tanıma: PS5'te açık oyuna göre paket seç
         if (ayar.otomatikOyun) runCatching {
@@ -721,6 +727,7 @@ class CeviriService : Service() {
         val gerekli = ayar.otomatikBolge && !duraklatildi && !sayfaGosteriliyor && !uyuyor &&
             (id == "genel" || id.startsWith("yz_")) &&
             !getSharedPreferences("bolge", MODE_PRIVATE).getBoolean("ogrenildi_$id", false)
+        if (yakalaG <= 0 || yakalaY <= 0) return
         if (!gerekli) { if (ogrenmeOyun != null && ogrenmeOyun != id) { ogrenme = null; ogrenmeOyun = null }; return }
         if (ogrenmeOyun != id) {
             ogrenmeOyun = id; ogrenme = BolgeOgrenme(yakalaG, yakalaY); ogrenmeBitis = simdi + 8 * 60_000L
@@ -746,7 +753,8 @@ class CeviriService : Service() {
                     ana.post {
                         if (!calisiyor) return@post
                         val id = ogrenmeOyun ?: return@post
-                        getSharedPreferences("bolge", MODE_PRIVATE).edit().putBoolean("ogrenildi_$id", true).apply()
+                        getSharedPreferences("bolge", MODE_PRIVATE).edit().putBoolean("ogrenildi_$id", true)
+                            .putInt("ust_$id", bolge.first).putInt("alt_$id", bolge.second).apply()
                         ogrenme = null
                         ayar.bolgeAlt = 100; ayar.bolgeUst = bolge.first; ayar.bolgeAlt = bolge.second
                         ayarlariUygula()
@@ -1410,6 +1418,8 @@ class CeviriService : Service() {
 
     private var tanima5: OyunTanima? = null
     @Volatile private var uyuyor = false
+    /** TV açılınca/ekran açılınca kendiliğinden başladı: sessiz çalış, PS5'i uyandırma */
+    @Volatile private var otomatikMod = false
 
     /** TV bekleme modunda: PS5 bağlantısını ve taramayı bırak (hizmet ayakta kalır). */
     private fun uyu() {
@@ -1428,7 +1438,7 @@ class CeviriService : Service() {
     private fun uyan() {
         if (!uyuyor || !calisiyor) return
         uyuyor = false
-        katman?.bilgi("TV Çeviri hazır • PS5'e bağlanılıyor…")
+        otomatikMod = true
         ps5BaglantisiniBaslat()
     }
 
@@ -1447,7 +1457,7 @@ class CeviriService : Service() {
             if (!calisiyor || hata != null) return@ekle
             val p = OyunProfili.bul(id)
             ayar.oyunId = p.id
-            ayar.bolgeAlt = 100; ayar.bolgeUst = p.bolgeUst; ayar.bolgeAlt = p.bolgeAlt
+            ayar.bolgeUygula(this, p)
             ayarlariUygula()
             katman?.bilgi("🎮 ${p.ad} algılandı — oyun paketi açık ✓")
             ana.postDelayed({ if (sonNormal.isEmpty()) katman?.gizle() }, 3000)

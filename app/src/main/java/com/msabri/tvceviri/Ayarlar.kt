@@ -170,4 +170,14 @@ class Ayarlar(context: Context) {
     var bekleOturmasini: Boolean
         get() = p.getBoolean("oturma2", false)
         set(v) = p.edit().putBoolean("oturma2", v).apply()
+
+    /** Oyunun altyazı bölgesini uygular: bu oyun için öğrenilmiş bölge varsa o, yoksa paketin bölgesi. */
+    fun bolgeUygula(context: android.content.Context, profil: OyunProfili) {
+        val b = context.getSharedPreferences("bolge", android.content.Context.MODE_PRIVATE)
+        val ust = b.getInt("ust_${profil.id}", -1)
+        val alt = b.getInt("alt_${profil.id}", -1)
+        bolgeAlt = 100
+        if (ust in 0..95 && alt in (ust + 5)..100) { bolgeUst = ust; bolgeAlt = alt }
+        else { bolgeUst = profil.bolgeUst; bolgeAlt = profil.bolgeAlt }
+    }
 }

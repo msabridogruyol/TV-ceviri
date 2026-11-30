@@ -2,8 +2,6 @@ package com.msabri.tvceviri
 
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.BufferedReader
-import java.io.InputStreamReader
 import java.net.Inet4Address
 import java.net.NetworkInterface
 import java.net.ServerSocket
@@ -33,7 +31,7 @@ class DuzeltmeSunucu(
         for (port in 8765..8775) {
             val s = runCatching { ServerSocket(port) }.getOrNull() ?: continue
             soket = s
-            val ip = yerelIp() ?: break
+            val ip = yerelIp() ?: run { runCatching { s.close() }; soket = null; return }
             adres = "http://$ip:$port/?k=$anahtar"
             thread(name = "duzeltme", isDaemon = true) {
                 while (!s.isClosed) {
@@ -55,16 +53,32 @@ class DuzeltmeSunucu(
 
     private fun isle(c: Socket) {
         c.soTimeout = 8000
-        val g = BufferedReader(InputStreamReader(c.getInputStream(), Charsets.UTF_8))
-        val ilk = g.readLine() ?: return
+        // Başlıklar ve gövde BAYT olarak okunur: Content-Length bayt sayısıdır; Türkçe harfler (ğ, ş…) UTF-8'de
+        // 2 bayt olduğundan karakter saymak gövdeyi eksik bekletip isteği zaman aşımına düşürürdü.
+        val g = java.io.BufferedInputStream(c.getInputStream())
+        fun satirOku(): String? {
+            val b = java.io.ByteArrayOutputStream()
+            while (true) {
+                val x = g.read()
+                if (x < 0) return if (b.size() == 0) null else b.toString("UTF-8")
+                if (x == '\n'.code) return b.toString("UTF-8").trimEnd('\r')
+                if (b.size() > 8192) return null
+                b.write(x)
+            }
+        }
+        val ilk = satirOku() ?: return
         val (yontem, yol) = ilk.split(' ').let { (it.getOrNull(0) ?: "") to (it.getOrNull(1) ?: "/") }
         var uzunluk = 0
         while (true) {
-            val l = g.readLine() ?: break
+            val l = satirOku() ?: break
             if (l.isEmpty()) break
             if (l.lowercase().startsWith("content-length:")) uzunluk = l.substringAfter(':').trim().toIntOrNull() ?: 0
         }
-        val govde = if (uzunluk in 1..65536) CharArray(uzunluk).let { var o = 0; while (o < uzunluk) { val n = g.read(it, o, uzunluk - o); if (n < 0) break; o += n }; String(it, 0, o) } else ""
+        val govde = if (uzunluk in 1..65536) {
+            val b = ByteArray(uzunluk); var o = 0
+            while (o < uzunluk) { val n = g.read(b, o, uzunluk - o); if (n < 0) break; o += n }
+            String(b, 0, o, Charsets.UTF_8)
+        } else ""
         val sorgu = yol.substringAfter('?', "").split('&').associate { it.substringBefore('=') to URLDecoder.decode(it.substringAfter('=', ""), "UTF-8") }
         if (sorgu["k"] != anahtar) { yanit(c, 403, "text/plain", "Yetkisiz: QR kodu tekrar okutun."); return }
         val yer = yol.substringBefore('?')

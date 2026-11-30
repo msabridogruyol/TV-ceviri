@@ -101,7 +101,7 @@ class OyunSecici(private val context: Context) {
         val p = liste[secili]
         val ayar = Ayarlar(context)
         ayar.oyunId = p.id
-        ayar.bolgeAlt = 100; ayar.bolgeUst = p.bolgeUst; ayar.bolgeAlt = p.bolgeAlt
+        ayar.bolgeUygula(context, p)
         if (CeviriService.calisiyor) runCatching {
             context.startService(Intent(context, CeviriService::class.java).setAction(CeviriService.EYLEM_AYAR_YENILE))
         }

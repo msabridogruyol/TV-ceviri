@@ -57,6 +57,9 @@ class Ps5Baglanti(
     @Volatile var sonKareZamani = 0L
     private var bagliMi = false
 
+    /** Otomatik (TV açılınca) başlatmada false: PS5 kapalıysa uyandırılmaz, açılması beklenir. */
+    @Volatile var uyandirmaIzni = true
+
     fun baslat() {
         durduruluyor = false
         deneme = 0
@@ -159,7 +162,7 @@ class Ps5Baglanti(
         kapat()
         deneme++
         // PS5 dinlenme modundaysa uyandırmayı dene (Remote Play'in kendi uyandırma sinyali)
-        if (deneme >= 2) uyandir()
+        if (deneme >= 2 && uyandirmaIzni) uyandir()
         val bekle = if (deneme <= HIZLI_DENEME) 3000L * deneme else YAVAS_ARALIK_MS
         val ek = if (deneme <= HIZLI_DENEME) "($deneme. deneme)" else "(PS5 açılınca kendiliğinden bağlanır)"
         dinleyici.durum("$mesaj • ${bekle / 1000} sn sonra yeniden denenecek $ek", true)

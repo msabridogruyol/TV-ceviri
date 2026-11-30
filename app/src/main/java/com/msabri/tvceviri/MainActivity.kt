@@ -154,7 +154,7 @@ class MainActivity : Activity() {
             val yeni = liste[(i + yon).mod(liste.size)]
             ayar.oyunId = yeni.id
             // Oyunun altyazı bölgesini uygula (önce alt sınır, sonra üst: sınır kontrolleri takılmasın)
-            ayar.bolgeAlt = 100; ayar.bolgeUst = yeni.bolgeUst; ayar.bolgeAlt = yeni.bolgeAlt
+            ayar.bolgeUygula(this, yeni)
             bellekBilgisi()
             ayarDegerleri.forEach { (tv, m) -> tv.text = "‹  ${m()}  ›" }
         }
@@ -586,7 +586,7 @@ class MainActivity : Activity() {
                         // Eklenen oyunu hemen seç ve altyazı bölgesini uygula
                         val p = OyunProfili.bul(b.id)
                         ayar.oyunId = p.id
-                        ayar.bolgeAlt = 100; ayar.bolgeUst = p.bolgeUst; ayar.bolgeAlt = p.bolgeAlt
+                        ayar.bolgeUygula(this, p)
                         oyunlariCiz(b.id); oyunSecimiYenile()
                     }
                 }
@@ -627,7 +627,7 @@ class MainActivity : Activity() {
                     val p = runCatching { PaketYonetici.yerelKaydet(paket) }.getOrNull()
                     if (p == null) { hataYazisi?.text = "Paket kaydedilemedi, tekrar deneyin."; return@olustur }
                     ayar.oyunId = p.id
-                    ayar.bolgeAlt = 100; ayar.bolgeUst = p.bolgeUst; ayar.bolgeAlt = p.bolgeAlt
+                    ayar.bolgeUygula(this, p)
                     hataYazisi?.text = "✓ ${p.ad} paketi hazır: ${p.isimler.size} ad, ${p.sozluk.size} terim. Oyun seçildi."
                     oyunlariCiz(p.id); oyunSecimiYenile()
                 }

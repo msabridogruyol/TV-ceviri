@@ -24,6 +24,7 @@ object OtomatikBaslat {
             if (!Settings.canDrawOverlays(context)) return
             context.startForegroundService(
                 Intent(context, CeviriService::class.java).putExtra(CeviriService.EK_KAYNAK, 1)
+                    .putExtra(CeviriService.EK_OTOMATIK, true)
             )
         }.onFailure { Uygulama.hataKaydet(context, "Otomatik başlatma ($neden)", it) }
     }
