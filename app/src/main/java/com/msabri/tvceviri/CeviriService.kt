@@ -565,8 +565,35 @@ class CeviriService : Service() {
         return serit
     }
 
+    // Bölünmüş ekran ayırıcı çizgisi (görüntüden): titreme olmasın diye art arda karelerle karar verilir
+    @Volatile private var bolunmusEkran = false
+    private var bolucuGordu = 0
+    private var bolucuGormedi = 0
+    private var bolucuPiksel: IntArray? = null
+
+    private fun bolucuKontrol(serit: Bitmap) {
+        try {
+            val g = 48
+            val y = serit.height
+            val x0 = (serit.width / 2 - g / 2).coerceAtLeast(0)
+            if (x0 + g > serit.width || y < 12) return
+            var px = bolucuPiksel
+            if (px == null || px.size != g * y) { px = IntArray(g * y); bolucuPiksel = px }
+            serit.getPixels(px, 0, g, x0, 0, g, y)
+            for (i in px.indices) { val p = px[i]; px[i] = (((p shr 16) and 0xff) * 3 + ((p shr 8) and 0xff) * 6 + (p and 0xff)) / 10 }
+            if (BolucuAlgilama.var_(px, g, y)) {
+                bolucuGordu++; bolucuGormedi = 0
+                if (bolucuGordu >= 2) bolunmusEkran = true
+            } else {
+                bolucuGormedi++; bolucuGordu = 0
+                if (bolucuGormedi >= 3) bolunmusEkran = false
+            }
+        } catch (_: Throwable) { }
+    }
+
     private fun seritiIsle(serit: Bitmap) {
         if (sayfaKaresi) { sayfaOku(serit); return }
+        bolucuKontrol(serit)
         // Hızlı ön kontrol: bölge değişmediyse OCR'a gerek yok
         val imza = imzaCikar(serit)
         val simdi = SystemClock.uptimeMillis()
@@ -696,7 +723,21 @@ class CeviriService : Service() {
         if (satirlar.isEmpty()) return emptyList()
         val orta = yakalaG / 2
         val payi = yakalaG / 50
-        // Ortayı kesen VE merkezi ortada olan satır = ara sahne altyazısı (merkezi bir yarıdaysa o oyuncunundur)
+        val sx0 = ekranG.toFloat() / yakalaG
+        val sy0 = ekranY.toFloat() / yakalaY
+        // Görüntüde ayırıcı çizgi var: ekran bölünmüş. Tek oyuncu konuşsa bile yazısı kendi yarısında gösterilir.
+        if (bolunmusEkran) {
+            return listOf(satirlar.filter { it.kutu.centerX() < orta }, satirlar.filter { it.kutu.centerX() >= orta })
+                .filter { it.isNotEmpty() }
+                .mapNotNull { kume ->
+                    val metin = bolumle(kume.map { it.metin }).joinToString("\n")
+                    if (metin.length < 3) return@mapNotNull null
+                    val r = android.graphics.Rect(kume[0].kutu)
+                    kume.forEach { r.union(it.kutu) }
+                    Grup(metin, android.graphics.Rect((r.left * sx0).toInt(), (r.top * sy0).toInt(), (r.right * sx0).toInt(), (r.bottom * sy0).toInt()), true)
+                }
+        }
+        // Ayırıcı görülmedi: yazıların konumuna göre karar ver. Ortayı kesen VE merkezi ortada olan satır = ara sahne altyazısı (merkezi bir yarıdaysa o oyuncunundur)
         val kesen = satirlar.filter {
             it.kutu.left < orta - payi && it.kutu.right > orta + payi && abs(it.kutu.centerX() - orta) < yakalaG * 6 / 100
         }
@@ -722,7 +763,7 @@ class CeviriService : Service() {
         if (!ayar.tanilama) return
         katman?.tanilama(
             "Okunan: ${sonOkunan.ifEmpty { "(yazı yok)" }.replace("\n", " / ").take(160)}\n" +
-                "Okuma: $sonOcrSure ms • $sonCeviriBilgi"
+                "Okuma: $sonOcrSure ms • $sonCeviriBilgi • Ekran: ${if (bolunmusEkran) "bölünmüş ◀▶" else "tek"}"
         )
     }
 
