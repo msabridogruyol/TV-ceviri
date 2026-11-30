@@ -64,6 +64,15 @@ jobs:
           "$SDKM" --install "ndk;${NDK_SURUM}" "cmake;3.22.1" > /dev/null
           ls "$ANDROID_HOME/ndk"
 
+      - name: Hazir cumle paketi (Tatoeba, CC BY 2.0 FR)
+        continue-on-error: true
+        run: |
+          mkdir -p app/src/main/assets
+          curl -fsSL --retry 3 -o tatoeba.jsonl "https://huggingface.co/datasets/beratcmn/tatoeba-tr-en/resolve/main/data.jsonl"
+          head -c 400 tatoeba.jsonl; echo
+          python araclar/tatoeba_paketi.py tatoeba.jsonl app/src/main/assets/tatoeba_entr.tsv
+          ls -la app/src/main/assets
+
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.7"

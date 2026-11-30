@@ -217,6 +217,9 @@ class MainActivity : Activity() {
             setPadding(dp(4), dp(14), 0, 0)
         })
         sol.addView(yazi("İletişim: info@msabridogruyol.com", 12f, 500, SOLUK).apply {
+            setPadding(dp(4), dp(2), 0, 0)
+        })
+        sol.addView(yazi("Hazır cümle paketi: Tatoeba topluluğu (tatoeba.org), CC BY 2.0 FR", 10f, 500, SOLUK).apply {
             setPadding(dp(4), dp(2), 0, dp(8))
         })
 

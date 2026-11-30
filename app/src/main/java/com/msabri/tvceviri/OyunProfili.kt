@@ -107,7 +107,152 @@ data class OyunProfili(
             bolgeAlt = 96
         )
 
-        val HEPSI = listOf(GENEL, GTA5, SPLIT_FICTION)
+
+        val MW2 = OyunProfili(
+            id = "mw2",
+            ad = "CoD Modern Warfare II",
+            isimler = listOf(
+                "Price", "Captain Price", "Soap", "MacTavish", "Ghost", "Gaz", "Kyle Garrick", "Farah", "Alex",
+                "Laswell", "Kate Laswell", "Graves", "Phillip Graves", "Shepherd", "Hassan", "Hassan Zyani",
+                "Valeria", "El Sin Nombre", "Alejandro", "Rudy", "Nikolai", "Makarov", "Nikto", "Konig",
+                "Task Force 141", "TF 141", "Shadow Company", "KorTac", "Al-Qatala", "Las Almas Cartel",
+                "Los Vaqueros", "Urzikstan", "Al Mazrah", "Las Almas", "Ciudad", "Amsterdam", "Mexico",
+                "Chicago", "Warzone", "DMZ", "Spec Ops", "Gunsmith", "AC-130", "Black Hawk", "Little Bird",
+                "Bravo", "Alpha", "Charlie", "Delta", "Echo", "Overlord", "Nikolai"
+            ),
+            sozluk = mapOf(
+                "tango down" to "Hedef etkisiz",
+                "target down" to "Hedef etkisiz",
+                "enemy down" to "Düşman etkisiz",
+                "copy" to "Anlaşıldı",
+                "copy that" to "Anlaşıldı",
+                "roger" to "Anlaşıldı",
+                "roger that" to "Anlaşıldı",
+                "affirmative" to "Olumlu",
+                "negative" to "Olumsuz",
+                "clear" to "Temiz",
+                "room clear" to "Oda temiz",
+                "all clear" to "Her yer temiz",
+                "area secure" to "Bölge güvende",
+                "contact" to "Temas",
+                "contact front" to "Önde temas",
+                "contact left" to "Solda temas",
+                "contact right" to "Sağda temas",
+                "enemy contact" to "Düşman teması",
+                "breach" to "Gir",
+                "breach and clear" to "Gir ve temizle",
+                "stack up" to "Kapıda toplan",
+                "on me" to "Bana katıl",
+                "on my mark" to "İşaretimle",
+                "move" to "İlerle",
+                "move up" to "İlerle",
+                "hold" to "Bekle",
+                "hold position" to "Pozisyonu koru",
+                "fall back" to "Geri çekil",
+                "cover me" to "Beni koru",
+                "covering fire" to "Ateşle destek ver",
+                "reloading" to "Şarjör değiştiriyorum",
+                "frag out" to "Bomba atıldı",
+                "grenade" to "El bombası",
+                "sniper" to "Keskin nişancı",
+                "overwatch" to "Gözcü",
+                "exfil" to "Tahliye",
+                "infil" to "Sızma",
+                "extraction" to "Tahliye",
+                "lz" to "İniş bölgesi",
+                "hvt" to "Yüksek değerli hedef",
+                "rpg" to "Roketatar",
+                "objective secured" to "Hedef ele geçirildi",
+                "mission failed" to "Görev başarısız",
+                "you are leaving the combat area" to "Çatışma bölgesinden çıkıyorsun",
+                "return to the combat area" to "Çatışma bölgesine dön",
+                "killstreak" to "Seri ödül",
+                "uav" to "İHA",
+                "uav online" to "İHA aktif",
+                "airstrike" to "Hava saldırısı",
+                "loadout" to "Teçhizat",
+                "perks" to "Avantajlar",
+                "lethal" to "Ölümcül",
+                "tactical" to "Taktik",
+                "primary" to "Birincil",
+                "secondary" to "İkincil"
+            ),
+            baglam = "Call of Duty: Modern Warfare II: askerî operasyon temalı birinci şahıs nişancı oyunu. Task Force 141 " +
+                "(Captain Price, Soap, Ghost, Gaz) ve Meksika özel kuvvetleri (Alejandro, Rudy) terörist ve karteller " +
+                "üzerine görev yapar. Telsiz konuşmaları kısa, net ve askerî jargonla; Türkçede de kısa askerî komutlarla çevir " +
+                "(\"Copy\" = Anlaşıldı, \"Tango down\" = Hedef etkisiz). Kod adlarını ve rütbeleri çevirme.",
+            bolgeUst = 70,
+            bolgeAlt = 92
+        )
+
+        val SIMS4 = OyunProfili(
+            id = "sims4",
+            ad = "The Sims 4",
+            isimler = listOf(
+                "Sim", "Sims", "Simoleons", "Simoleon", "§", "Willow Creek", "Oasis Springs", "Newcrest",
+                "San Myshuno", "Brindleton Bay", "Windenburg", "Del Sol Valley", "Strangerville", "Sulani",
+                "Glimmerbrook", "Britechester", "Evergreen Harbor", "Mt. Komorebi", "Henford-on-Bagley",
+                "Tartosa", "Copperdale", "San Sequoia", "Chestnut Ridge", "Tomarang", "Ciudad Enamorada",
+                "Bella Goth", "Mortimer Goth", "Goth", "Landgraab", "Plumbob", "Grim Reaper"
+            ),
+            sozluk = mapOf(
+                // İhtiyaçlar
+                "hunger" to "Açlık", "energy" to "Enerji", "bladder" to "Tuvalet", "hygiene" to "Hijyen",
+                "fun" to "Eğlence", "social" to "Sosyal", "needs" to "İhtiyaçlar",
+                // Ruh halleri
+                "happy" to "Mutlu", "sad" to "Üzgün", "angry" to "Kızgın", "tense" to "Gergin",
+                "embarrassed" to "Utanmış", "uncomfortable" to "Rahatsız", "bored" to "Sıkılmış",
+                "inspired" to "İlham dolu", "focused" to "Odaklanmış", "energized" to "Enerjik",
+                "confident" to "Kendinden emin", "flirty" to "Flörtöz", "playful" to "Oyuncu",
+                "dazed" to "Sersemlemiş", "fine" to "İyi", "very happy" to "Çok mutlu", "ecstatic" to "Kendinden geçmiş",
+                "moodlets" to "Ruh hâli etkileri", "emotions" to "Duygular",
+                // Ana arayüz
+                "simology" to "Simoloji", "aspiration" to "Hedef", "aspirations" to "Hedefler",
+                "traits" to "Özellikler", "skills" to "Beceriler", "career" to "Kariyer", "relationships" to "İlişkiler",
+                "inventory" to "Envanter", "household" to "Hane", "household funds" to "Hane bütçesi",
+                "build mode" to "İnşa modu", "buy mode" to "Satın alma modu", "live mode" to "Yaşam modu",
+                "create a sim" to "Sim Oluştur", "manage worlds" to "Dünyaları Yönet", "gallery" to "Galeri",
+                "lot" to "Arsa", "lots" to "Arsalar", "neighborhood" to "Mahalle", "travel" to "Seyahat",
+                "bills" to "Faturalar", "pay bills" to "Faturaları öde", "promotion" to "Terfi",
+                "whims" to "Arzular", "wants" to "İstekler", "fears" to "Korkular", "reward store" to "Ödül mağazası",
+                "satisfaction points" to "Memnuniyet puanı",
+                // Beceriler
+                "cooking" to "Yemek pişirme", "gourmet cooking" to "Gurme mutfak", "charisma" to "Karizma",
+                "comedy" to "Komedi", "fitness" to "Fitness", "gardening" to "Bahçecilik", "handiness" to "Tamircilik",
+                "logic" to "Mantık", "mischief" to "Yaramazlık", "painting" to "Resim", "programming" to "Programlama",
+                "rocket science" to "Roket bilimi", "writing" to "Yazarlık", "guitar" to "Gitar", "piano" to "Piyano",
+                "violin" to "Keman", "fishing" to "Balıkçılık", "photography" to "Fotoğrafçılık", "mixology" to "Kokteyl yapımı",
+                // Etkileşimler
+                "friendly" to "Arkadaşça", "romance" to "Romantik", "mean" to "Kaba", "funny" to "Komik",
+                "flirt" to "Flört et", "chat" to "Sohbet et", "introduce yourself" to "Kendini tanıt",
+                "ask to be friends" to "Arkadaş olmayı teklif et", "hug" to "Sarıl", "kiss" to "Öp", "first kiss" to "İlk öpücük",
+                "woohoo" to "WooHoo", "try for baby" to "Bebek denemesi", "propose" to "Evlenme teklif et",
+                "ask to go steady" to "Sevgili olmayı teklif et", "break up" to "Ayrıl", "insult" to "Hakaret et",
+                "argue" to "Tartış", "fight" to "Kavga et", "apologize" to "Özür dile", "compliment" to "İltifat et",
+                "tell joke" to "Fıkra anlat", "go to bed" to "Yatmaya git", "sleep" to "Uyu", "nap" to "Kestir",
+                "eat" to "Ye", "drink" to "İç", "cook" to "Pişir", "have quick meal" to "Hızlıca bir şeyler ye",
+                "take shower" to "Duş al", "take bath" to "Banyo yap", "use toilet" to "Tuvaleti kullan",
+                "wash hands" to "Elleri yıka", "brush teeth" to "Dişleri fırçala", "clean up" to "Topla",
+                "watch tv" to "TV izle", "browse web" to "İnternette gezin", "play games" to "Oyun oyna",
+                "read" to "Oku", "work out" to "Spor yap", "jog" to "Koş", "practice" to "Pratik yap",
+                "go to work" to "İşe git", "go to school" to "Okula git", "take day off" to "İzin al",
+                "call" to "Ara", "invite over" to "Eve davet et", "throw party" to "Parti ver", "plan social event" to "Sosyal etkinlik planla",
+                "repair" to "Onar", "upgrade" to "Geliştir", "sell" to "Sat", "put away" to "Kaldır", "cancel" to "İptal",
+                "join" to "Katıl", "leave" to "Ayrıl", "dance" to "Dans et", "sit" to "Otur", "stand" to "Ayağa kalk",
+                // Yaşam evreleri
+                "baby" to "Bebek", "infant" to "Yeni doğan", "toddler" to "Yürümeye başlayan çocuk", "child" to "Çocuk",
+                "teen" to "Ergen", "young adult" to "Genç yetişkin", "adult" to "Yetişkin", "elder" to "Yaşlı",
+                "age up" to "Yaş atla", "birthday" to "Doğum günü", "aging" to "Yaşlanma"
+            ),
+            baglam = "The Sims 4: bir yaşam simülasyonu. Simler Simlish konuştuğu için altyazı yoktur; metinlerin çoğu menü, " +
+                "etkileşim seçenekleri (Flirt, Chat, Go to bed), ihtiyaçlar, ruh hâlleri, beceriler ve bildirim pencereleridir. " +
+                "Arayüz metinlerini kısa ve oyunun Türkçe sürümü varmış gibi doğal çevir; bildirimlerde samimi, esprili bir dil kullan. " +
+                "Para birimi Simoleon (§); WooHoo kelimesini çevirme.",
+            bolgeUst = 60,
+            bolgeAlt = 98
+        )
+
+        val HEPSI = listOf(GENEL, GTA5, MW2, SIMS4, SPLIT_FICTION)
 
         fun bul(id: String): OyunProfili = HEPSI.firstOrNull { it.id == id } ?: GENEL
     }

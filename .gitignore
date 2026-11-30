@@ -5,3 +5,5 @@ local.properties
 .idea/
 *.iml
 chiaki-ng/
+app/src/main/assets/tatoeba_entr.tsv
+tatoeba.jsonl

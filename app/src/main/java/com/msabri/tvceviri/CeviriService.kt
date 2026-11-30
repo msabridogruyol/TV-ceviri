@@ -319,6 +319,7 @@ class CeviriService : Service() {
     // ------------------------------------------------------------------ Motorlar
 
     private fun motorlariHazirla() {
+        GenelPaket.hazirla(this)
         tanima = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
         dilTanima = runCatching { LanguageIdentification.getClient() }.getOrNull()
         cevirmen = Translation.getClient(
@@ -797,7 +798,7 @@ class CeviriService : Service() {
         val sabit = arrayOfNulls<String>(parcalar.size)
         val atla = BooleanArray(parcalar.size)
         parcalar.forEachIndexed { i, (_, p) ->
-            val sozluk = profil.sozlukteBul(p) ?: OyunSozlugu.bul(p)
+            val sozluk = profil.sozlukteBul(p) ?: OyunSozlugu.bul(p) ?: GenelPaket.bul(p)
             if (sozluk != null) sabit[i] = sozluk else if (turkceGibi(p)) atla[i] = true
         }
         val bel = bellek()
@@ -913,6 +914,8 @@ class CeviriService : Service() {
     private fun tekCevir(parca: String, sonuc: (String?) -> Unit) {
         OyunProfili.bul(ayar.oyunId).sozlukteBul(parca)?.let { sonuc(it); return }
         OyunSozlugu.bul(parca)?.let { sonuc(it); return }
+        // Tatoeba: insan çevirisi kısa günlük cümleler (oyun replikleri için)
+        GenelPaket.bul(parca)?.let { sonuc(it); return }
         // Konuşmacı adı ("JOEL: ...", "Mio: ...") çevrilmez; yalnızca konuşma çevrilir
         val konusmaci = KONUSMACI.matchEntire(parca)
         if (konusmaci != null) {

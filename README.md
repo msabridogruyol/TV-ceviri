@@ -120,4 +120,4 @@ Sorun bildirirken ekranın fotoğrafını (varsa uygulamadaki kırmızı hata ya
 
 ---
 
-<sub>Teknik not: PS5 bağlantısı için açık kaynak [chiaki-ng](https://github.com/streetpea/chiaki-ng) (AGPL-3.0) kullanılır; bu yüzden uygulamanın kaynak kodu da açıktır. Yazı tanıma ve çevrimdışı çeviri: Google ML Kit. Bu proje Sony Interactive Entertainment ile bağlantılı değildir ve onun tarafından onaylanmamıştır.</sub>
+<sub>Teknik not: PS5 bağlantısı için açık kaynak [chiaki-ng](https://github.com/streetpea/chiaki-ng) (AGPL-3.0) kullanılır; bu yüzden uygulamanın kaynak kodu da açıktır. Yazı tanıma ve çevrimdışı çeviri: Google ML Kit. Hazır cümle paketi: [Tatoeba](https://tatoeba.org) topluluğunun İngilizce-Türkçe cümle çevirileri (CC BY 2.0 FR). Bu proje Sony Interactive Entertainment ile bağlantılı değildir ve onun tarafından onaylanmamıştır.</sub>
