@@ -244,6 +244,9 @@ class MainActivity : Activity() {
             .apply { setPadding(dp(4), 0, 0, dp(8)) })
         oyunSatirlari = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         oKartOyun.addView(oyunSatirlari)
+        lateinit var yzSatir: LinearLayout
+        yzSatir = eylemSatiri("Listede olmayan oyunu ekle ✨", "Yapay zekâ ›") { yeniOyunSor(yzSatir.getChildAt(1) as TextView) }
+        oKartOyun.addView(yzSatir)
         sag.addView(oKartOyun)
         oyunlariCiz()
         PaketYonetici.guncelle { oyunlariCiz() }
@@ -545,6 +548,43 @@ class MainActivity : Activity() {
             kap.addView(satir)
             if (b.id == odakId) satir.post { satir.requestFocus() }
         }
+    }
+
+    /** Oyun adını sorar, Gemini ile (Google aramalı) paketi oluşturup ekler. */
+    private fun yeniOyunSor(durum: TextView) {
+        if (ayar.geminiAnahtar.isBlank()) {
+            hataYazisi?.text = "Paket oluşturmak için ücretsiz Gemini anahtarı gerekir: Ayarlar > Yapay zekâ kartında " +
+                "sağlayıcıyı Gemini seçip QR kodla anahtarı ekleyin (çeviri modu Otomatik kalabilir)."
+            return
+        }
+        val giris = android.widget.EditText(this).apply {
+            hint = "Oyunun adı (ör. Red Dead Redemption 2)"
+            setSingleLine()
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Hangi oyun?")
+            .setMessage("Yapay zekâ internette oyunun adlarını ve terimlerini arayıp Türkçe paket hazırlar (30-90 sn).")
+            .setView(giris)
+            .setPositiveButton("Oluştur") { _, _ ->
+                val ad = giris.text.toString().trim()
+                if (ad.length < 2) return@setPositiveButton
+                durum.text = "Hazırlanıyor…"
+                hataYazisi?.text = "\"$ad\" için paket hazırlanıyor, lütfen bekleyin (30-90 sn)…"
+                PaketOlusturucu.olustur(ayar.geminiAnahtar, ad) { paket, hata ->
+                    durum.text = "Yapay zekâ ›"
+                    if (paket == null) { hataYazisi?.text = hata; return@olustur }
+                    val p = runCatching { PaketYonetici.yerelKaydet(paket) }.getOrNull()
+                    if (p == null) { hataYazisi?.text = "Paket kaydedilemedi, tekrar deneyin."; return@olustur }
+                    ayar.oyunId = p.id
+                    ayar.bolgeAlt = 100; ayar.bolgeUst = p.bolgeUst; ayar.bolgeAlt = p.bolgeAlt
+                    hataYazisi?.text = "✓ ${p.ad} paketi hazır: ${p.isimler.size} ad, ${p.sozluk.size} terim. Oyun seçildi."
+                    oyunlariCiz(p.id); oyunSecimiYenile()
+                }
+            }
+            .setNegativeButton("Vazgeç", null)
+            .show()
+        giris.requestFocus()
     }
 
     private fun oyunSecimiYenile() {

@@ -72,6 +72,8 @@ object PaketYonetici {
         val l = LinkedHashMap<String, Bilgi>()
         OyunProfili.YERLESIK.forEach { l[it.id] = Bilgi(it.id, it.ad, OyunProfili.YERLESIK_SURUM[it.id] ?: 1, "Uygulamanın içinde") }
         uzakListe.forEach { l[it.id] = it }
+        // Yapay zekâyla oluşturulan (yalnızca bu TV'de olan) paketler
+        indirilen.values.forEach { (s, p) -> if (p.id !in l) l[p.id] = Bilgi(p.id, p.ad + "  ✨", s, "Yapay zekâ") }
         return l.values.toList()
     }
 
@@ -100,6 +102,15 @@ object PaketYonetici {
                 sonuc(hata)
             }
         }
+    }
+
+    /** Yapay zekânın oluşturduğu paketi kaydeder, Oyunlarım'a ekler; profili döner. */
+    fun yerelKaydet(json: JSONObject): OyunProfili {
+        val (s, p) = coz(json)
+        File(dizin, "${p.id}.json").writeText(json.toString())
+        indirilen = indirilen + (p.id to (s to p))
+        oyunlarimKaydet(oyunlarim() + p.id)
+        return p
     }
 
     fun cikar(id: String) {
