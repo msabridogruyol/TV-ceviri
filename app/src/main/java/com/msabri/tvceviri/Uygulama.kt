@@ -15,6 +15,7 @@ import java.util.Locale
 class Uygulama : Application() {
     override fun onCreate() {
         super.onCreate()
+        runCatching { PaketYonetici.baslat(this) }
         val onceki = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, hata ->
             runCatching { hataKaydet(this, "Çökme", hata) }

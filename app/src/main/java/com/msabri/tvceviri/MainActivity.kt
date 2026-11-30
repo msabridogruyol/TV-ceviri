@@ -237,6 +237,17 @@ class MainActivity : Activity() {
             setPadding(dp(4), 0, 0, dp(10))
         })
 
+        // Oyunlarım: oyun paketi ekle/çıkar (paketler GitHub deposundan metin olarak iner)
+        val oKartOyun = kart("Oyunlarım")
+        oKartOyun.addView(yazi("Oynadığın oyunları ekle: oyunun adları, terimleri ve altyazı yeri pakette gelir. " +
+            "Eklenen oyunlar 'Oyun' satırında ve sarı tuşta çıkar. Yeni oyunlar buraya kendiliğinden eklenir.", 12f, 500, SOLUK)
+            .apply { setPadding(dp(4), 0, 0, dp(8)) })
+        oyunSatirlari = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        oKartOyun.addView(oyunSatirlari)
+        sag.addView(oKartOyun)
+        oyunlariCiz()
+        PaketYonetici.guncelle { oyunlariCiz() }
+
         // Çeviri modu: otomatik (varsayılan, kurulum yok) ya da yapay zekâ
         val modKart = kart("Çeviri")
         modKart.addView(yazi("Otomatik mod kurulum istemez: hazır oyun paketi ve çeviri belleği anında, yeni cümleler Google Çeviri ile (~0,3 sn) çevrilir. " +
@@ -502,6 +513,45 @@ class MainActivity : Activity() {
             } else odakArkaPlan(dp(14).toFloat(), Color.argb(40, 255, 255, 255))
             setOnClickListener { tikla() }
         }
+
+    private var oyunSatirlari: LinearLayout? = null
+
+    /** "Oyunlarım" satırlarını yeniden çizer (odak aynı satırda kalır). */
+    private fun oyunlariCiz(odakId: String? = null) {
+        val kap = oyunSatirlari ?: return
+        kap.removeAllViews()
+        PaketYonetici.tumOyunlar().forEach { b ->
+            val ekli = PaketYonetici.ekliMi(b.id)
+            lateinit var satir: LinearLayout
+            satir = eylemSatiri(b.ad, if (ekli) "✓ Ekli" else "+ Ekle") {
+                val degerYazi = satir.getChildAt(1) as TextView
+                if (PaketYonetici.ekliMi(b.id)) {
+                    PaketYonetici.cikar(b.id)
+                    if (ayar.oyunId == b.id) ayar.oyunId = "genel"
+                    oyunlariCiz(b.id); oyunSecimiYenile()
+                } else {
+                    degerYazi.text = "İndiriliyor…"
+                    PaketYonetici.ekle(b.id) { hata ->
+                        if (hata != null) { degerYazi.text = "Hata"; hataYazisi?.text = hata; return@ekle }
+                        // Eklenen oyunu hemen seç ve altyazı bölgesini uygula
+                        val p = OyunProfili.bul(b.id)
+                        ayar.oyunId = p.id
+                        ayar.bolgeAlt = 100; ayar.bolgeUst = p.bolgeUst; ayar.bolgeAlt = p.bolgeAlt
+                        oyunlariCiz(b.id); oyunSecimiYenile()
+                    }
+                }
+            }
+            satir.tag = b.id
+            kap.addView(satir)
+            if (b.id == odakId) satir.post { satir.requestFocus() }
+        }
+    }
+
+    private fun oyunSecimiYenile() {
+        bellekBilgisi()
+        ayarDegerleri.forEach { (tv, m) -> tv.text = "‹  ${m()}  ›" }
+        ayarDegisti()
+    }
 
     /** Etiket + sağda değer; OK ile çalışan satır. */
     private fun eylemSatiri(etiket: String, deger: String, tikla: () -> Unit): LinearLayout =

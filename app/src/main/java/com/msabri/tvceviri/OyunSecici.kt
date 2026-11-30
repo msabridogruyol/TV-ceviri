@@ -26,7 +26,7 @@ class OyunSecici(private val context: Context) {
     private var kok: LinearLayout? = null
     private val satirlar = ArrayList<TextView>()
     private var secili = 0
-    private val liste = OyunProfili.HEPSI
+    private var liste = OyunProfili.HEPSI
     private val zamanAsimi = Runnable { uygula() }
 
     val acik get() = kok != null
@@ -36,6 +36,7 @@ class OyunSecici(private val context: Context) {
     fun ac() {
         if (acik) { ileri(1); return }
         val ayar = Ayarlar(context)
+        liste = OyunProfili.HEPSI
         secili = liste.indexOfFirst { it.id == ayar.oyunId }.coerceAtLeast(0)
         val d = context.resources.displayMetrics.density
         fun dp(v: Int) = (v * d).toInt()

@@ -1,0 +1,23 @@
+{
+ "id": "split_fiction",
+ "ad": "Split Fiction",
+ "surum": 1,
+ "bolgeUst": 72,
+ "bolgeAlt": 96,
+ "baglam": "Split Fiction: iki kişilik, bölünmüş ekranla oynanan bir macera oyunu. Mio (bilimkurgu yazarı, alaycı ve mesafeli) ile Zoe (fantastik hikâyeler yazan, neşeli ve iyimser) kendi hikâyelerinin içinde mahsur kalır. Rader, yayıncılık şirketinin kötü niyetli patronu. Konuşmalar samimi ve esprili; bilimkurgu ve fantastik terimleri anlaşılır Türkçeyle çevir.",
+ "isimler": [
+  "Mio",
+  "Zoe",
+  "Rader",
+  "Rader Publishing",
+  "Hazelight"
+ ],
+ "sozluk": {
+  "play local": "Yerel Oyna",
+  "play online": "Çevrimiçi Oyna",
+  "friend's pass": "Arkadaş Pası",
+  "checkpoint": "Kontrol Noktası",
+  "side story": "Yan Hikâye",
+  "side stories": "Yan Hikâyeler"
+ }
+}

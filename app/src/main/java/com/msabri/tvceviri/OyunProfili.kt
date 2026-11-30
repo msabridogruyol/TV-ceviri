@@ -252,8 +252,14 @@ data class OyunProfili(
             bolgeAlt = 98
         )
 
-        val HEPSI = listOf(GENEL, GTA5, MW2, SIMS4, SPLIT_FICTION)
+        /** Uygulamanın içinde gelen paketler (internet olmadan da çalışır). */
+        val YERLESIK = listOf(GTA5, MW2, SIMS4, SPLIT_FICTION)
+        /** Yerleşik paketlerin sürümü: depodaki paket daha yüksekse onun yerine o kullanılır. */
+        val YERLESIK_SURUM = mapOf("gta5" to 1, "mw2" to 1, "sims4" to 1, "split_fiction" to 1)
 
-        fun bul(id: String): OyunProfili = HEPSI.firstOrNull { it.id == id } ?: GENEL
+        /** Seçicilerde görünen: Genel + "Oyunlarım" listesindeki oyunlar. */
+        val HEPSI: List<OyunProfili> get() = PaketYonetici.secilebilir()
+
+        fun bul(id: String): OyunProfili = if (id == "genel") GENEL else PaketYonetici.profil(id) ?: GENEL
     }
 }

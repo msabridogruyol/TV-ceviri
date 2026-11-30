@@ -7,13 +7,13 @@ package com.msabri.tvceviri
 object IsimKoruma {
     class Maske(val metin: String, val adlar: List<String>)
 
-    private var sonProfil: String? = null
+    private var sonProfil: OyunProfili? = null
     private var sirali: List<String> = emptyList()
 
     private fun adlar(profil: OyunProfili): List<String> {
-        if (sonProfil != profil.id) {
+        if (sonProfil !== profil) {
             sirali = profil.isimler.filter { it.length >= 3 }.distinct().sortedByDescending { it.length }
-            sonProfil = profil.id
+            sonProfil = profil
         }
         return sirali
     }
