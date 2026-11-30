@@ -298,5 +298,6 @@ object OyunSozlugu {
     fun bul(metin: String): String? {
         val anahtar = metin.trim().trim('"', '“', '”', '\'').trimEnd('.', '!', ':', '…').trim().lowercase()
         return sozluk[anahtar] ?: sozluk["$anahtar?"] ?: sozluk["$anahtar!"]
+            ?: OyunReplikleri.harita[anahtar] ?: OyunReplikleri.harita[anahtar.trimEnd('?')]
     }
 }
