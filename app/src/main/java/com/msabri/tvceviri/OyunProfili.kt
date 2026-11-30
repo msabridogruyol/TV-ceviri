@@ -17,10 +17,28 @@ data class OyunProfili(
     val bolgeUst: Int,
     val bolgeAlt: Int
 ) {
-    fun sozlukteBul(metin: String): String? =
-        sozluk[metin.trim().trimEnd('.', '!', ':', '…').trim().lowercase()]
+    fun sozlukteBul(metin: String): String? {
+        val temiz = metin.trim().trimEnd('.', '!', ':', '…').trim()
+        sozluk[temiz.lowercase()]?.let { return it }
+        // "Ad + kalıp": baştaki 1-3 büyük harfli kelime ad sayılır, kalanı sözlükte "is hungry" gibi bir kalıpsa
+        val k = temiz.split(' ')
+        for (n in 1..minOf(3, k.size - 1)) {
+            if (!k[n - 1].firstOrNull().let { it != null && it.isUpperCase() }) break
+            if (k[n - 1] in ZAMIR) break
+            val kalip = k.drop(n).joinToString(" ")
+            if (k[n] !in BILDIRIM_FIILI) continue
+            sozluk[kalip.lowercase()]?.let { tr -> return k.take(n).joinToString(" ") + " " + tr }
+        }
+        return null
+    }
 
     companion object {
+        private val ZAMIR = setOf("I", "We", "You", "He", "She", "They", "It", "Let's", "This", "That", "There", "What", "Who")
+        private val BILDIRIM_FIILI = setOf(
+            "is", "has", "had", "was", "got", "went", "needs", "wants", "feels", "just", "became", "earned",
+            "reached", "completed", "unlocked", "learned", "joined", "left", "won", "lost", "died"
+        )
+
         val GENEL = OyunProfili(
             "genel", "Genel (tüm oyunlar)", emptyList(), emptyMap(),
             "Bir video oyunu.", 74, 96
@@ -52,7 +70,7 @@ data class OyunProfili(
                 "O'Neil", "Epsilon", "Lifeinvader", "Cluckin' Bell", "Burger Shot", "Pisswasser", "Benny's",
                 "Vanilla Unicorn", "Maze Bank", "Union Depository", "Bawsaq", "Premium Deluxe Motorsport"
             ),
-            sozluk = OyunTerimleri.GTA5_SOZLUK + mapOf(
+            sozluk = OyunTerimleri.GTA5_SOZLUK + OyunEk.al("gta5") + mapOf(
                 "wasted" to "Öldün",
                 "busted" to "Yakalandın",
                 "mission passed" to "Görev Tamamlandı",
@@ -91,7 +109,7 @@ data class OyunProfili(
             id = "split_fiction",
             ad = "Split Fiction",
             isimler = listOf("Mio", "Zoe", "Rader", "Rader Publishing", "Hazelight"),
-            sozluk = mapOf(
+            sozluk = OyunEk.al("split_fiction") + mapOf(
                 "play local" to "Yerel Oyna",
                 "play online" to "Çevrimiçi Oyna",
                 "friend's pass" to "Arkadaş Pası",
@@ -120,7 +138,7 @@ data class OyunProfili(
                 "Chicago", "Warzone", "DMZ", "Spec Ops", "Gunsmith", "AC-130", "Black Hawk", "Little Bird",
                 "Bravo", "Alpha", "Charlie", "Delta", "Echo", "Overlord", "Nikolai"
             ),
-            sozluk = OyunTerimleri.MW2_SOZLUK + mapOf(
+            sozluk = OyunTerimleri.MW2_SOZLUK + OyunEk.al("mw2") + mapOf(
                 "tango down" to "Hedef etkisiz",
                 "target down" to "Hedef etkisiz",
                 "enemy down" to "Düşman etkisiz",
@@ -195,7 +213,7 @@ data class OyunProfili(
                 "Tartosa", "Copperdale", "San Sequoia", "Chestnut Ridge", "Tomarang", "Ciudad Enamorada",
                 "Bella Goth", "Mortimer Goth", "Goth", "Landgraab", "Plumbob", "Grim Reaper"
             ),
-            sozluk = OyunTerimleri.SIMS4_SOZLUK + mapOf(
+            sozluk = OyunTerimleri.SIMS4_SOZLUK + OyunEk.al("sims4") + mapOf(
                 // İhtiyaçlar
                 "hunger" to "Açlık", "energy" to "Enerji", "bladder" to "Tuvalet", "hygiene" to "Hijyen",
                 "fun" to "Eğlence", "social" to "Sosyal", "needs" to "İhtiyaçlar",

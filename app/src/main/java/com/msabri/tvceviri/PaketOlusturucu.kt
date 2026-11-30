@@ -67,6 +67,9 @@ Bir Türkçe çeviri paketi hazırlanacak; aşağıdaki başlıklar altında KIS
 9. Ekranda sık çıkan istemler ve bildirimler (ör. "Hold to …", "Mission Failed", "Checkpoint reached")
 10. Altyazılar ekranın neresinde çıkıyor (altta ortada mı, konuşmacı adı yazıyor mu)
 11. Diyalog üslubu: argo, resmi, esprili, dönem dili (örn. 1899 Vahşi Batı)
+12. Çok oyunculu / çevrimiçi ekranlar: modlar, maç sonu, lobi, ilerleme ve kilit açma bildirimleri
+13. Adla başlayan bildirim kalıpları (örn. "Bella is hungry", "Arthur's honor increased") — kalıbı adsız not et
+14. Bu türdeki oyunlarda sık duyulan kısa konuşma tipleri (telsiz, takım, NPC selamı, tepki) — örnek kalıp olarak
 
 Oyunun diyalog ya da altyazı cümlelerini kopyalama. Bulamadığın başlığı "bilinmiyor" diye geç.
 """.trimIndent()
@@ -82,6 +85,7 @@ Oyunun diyalog ya da altyazı cümlelerini kopyalama. Bulamadığın başlığı
 - "load game" → "Oyun Yükle", "quit to main menu" → "Ana Menüye Dön", "restart from last checkpoint" → "Son Kontrol Noktasından Başla"
 - "hold to revive" → "Canlandırmak için basılı tut", "press to interact" → "Etkileşim için bas"
 - "mission failed" → "Görev Başarısız", "objective updated" → "Hedef Güncellendi", "new area discovered" → "Yeni Bölge Keşfedildi"
+- "take cover!" → "Siper al!", "we've got company!" → "Misafirimiz var!", "stay sharp" → "Gözünüzü dört açın", "is hungry" → "acıktı"
 - "inventory" → "Envanter", "skills" → "Beceriler", "crafting" → "Üretim", "fast travel" → "Hızlı Seyahat", "wanted level" → "Aranma Seviyesi"
 - "subtitles" → "Altyazılar", "field of view" → "Görüş Alanı", "invert y-axis" → "Y Eksenini Ters Çevir", "motion blur" → "Hareket Bulanıklığı"
 - "assault rifle" → "Taarruz Tüfeği", "health" → "Sağlık", "stamina" → "Dayanıklılık", "ammo" → "Mühimmat"
@@ -105,9 +109,13 @@ KURALLAR
   Sıradan İngilizce kelimeleri (Home, Control, Map, Start, Health, Shadow…) asla ad olarak ekleme; tek başına sıradan kelime olan
   lakapları (ör. "Ghost") yalnızca karakter adıysa ekle. Hedef: 120-250 ad.
 - terimler: ekranda tek satır olarak görünen kısa İngilizce ifade (1-6 kelime) ve Türkçesi. "en" küçük harf.
-  Kategoriler: menu (ana/duraklatma), ayarlar (grafik/ses/kontrol/erişilebilirlik), istem (buton/HUD istemleri),
-  bildirim (görev/hedef/başarım), oynanis (mekanikler, istatistikler, kaynaklar, eşya türleri), cok_oyunculu.
-  Hedef: 150-300 terim, her kategoriden en az 15.
+  Kategoriler: menu (ana/duraklatma), ayarlar (grafik/ses/kontrol/erişilebilirlik), istem (buton/HUD istemleri;
+  buton simgesi okunamayabileceği için "press to open the door" gibi simgesiz yaz), bildirim (görev/hedef/başarım/kilit açma),
+  oynanis (mekanikler, istatistikler, kaynaklar, eşya türleri), cok_oyunculu (lobi, mod, maç sonu),
+  replik (bu oyunun türünde sık geçen KISA konuşma kalıpları: telsiz/takım çağrıları, tepkiler, NPC selamları, emirler;
+  1-8 kelime; oyunun gerçek diyalog cümlelerini kopyalama, türe özgü genel kalıplar yaz).
+  Adla başlayan bildirimlerde anahtarı ADSIZ yaz: "is hungry" → "acıktı" (uygulama "Bella is hungry" → "Bella acıktı" yapar).
+  Hedef: 250-450 terim; her kategoriden en az 20, replik en az 60.
 - Türkçe: oyunun resmi Türkçe sürümü varmış gibi doğal, kısa, tutarlı. Butonlarda emir kipi ("Devam Et", "Kaydet").
   Menü başlıklarında Başlık Düzeni. Özel adları Türkçe terimin içinde aynen bırak. Tırnak, açıklama ekleme.
 - baglam: Türkçe 3-5 cümle: tür, dünya/dönem, ana karakterler ve ilişkileri, diyalog üslubu (argo/resmi/esprili), çeviride dikkat edilecekler.
@@ -125,7 +133,7 @@ $notlar
  "isimler":{"type":"ARRAY","items":{"type":"STRING"}},
  "terimler":{"type":"ARRAY","items":{"type":"OBJECT","properties":{
    "en":{"type":"STRING"},"tr":{"type":"STRING"},
-   "kategori":{"type":"STRING","enum":["menu","ayarlar","istem","bildirim","oynanis","cok_oyunculu"]}},
+   "kategori":{"type":"STRING","enum":["menu","ayarlar","istem","bildirim","oynanis","cok_oyunculu","replik"]}},
    "required":["en","tr","kategori"]}},
  "baglam":{"type":"STRING"},
  "bolgeUst":{"type":"INTEGER"},"bolgeAlt":{"type":"INTEGER"}},
@@ -139,13 +147,13 @@ $notlar
 
     // ------------------------------------------------------------------ 3) Denetim
 
-    private val KATEGORILER = listOf("menu", "ayarlar", "istem", "bildirim", "oynanis")
+    private val KATEGORILER = listOf("menu", "ayarlar", "istem", "bildirim", "oynanis", "replik")
 
     private fun eksikler(p: JSONObject): List<String> {
         val t = p.optJSONArray("terimler") ?: JSONArray()
         val sayac = HashMap<String, Int>()
         for (i in 0 until t.length()) t.optJSONObject(i)?.optString("kategori")?.let { sayac[it] = (sayac[it] ?: 0) + 1 }
-        val l = KATEGORILER.filter { (sayac[it] ?: 0) < 12 }.toMutableList()
+        val l = KATEGORILER.filter { (sayac[it] ?: 0) < (if (it == "replik") 40 else 12) }.toMutableList()
         if ((p.optJSONArray("isimler")?.length() ?: 0) < 60) l.add("isimler (özel adlar)")
         return l
     }
