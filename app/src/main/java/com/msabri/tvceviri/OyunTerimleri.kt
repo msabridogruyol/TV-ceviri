@@ -40,7 +40,24 @@ object OyunTerimleri {
         // Çevrimiçi
         "GTA Online", "Heist", "Heists", "Contact Missions", "Interaction Menu", "Snapmatic", "Social Club",
         "Shark Card", "Cayo Perico Heist", "Diamond Casino Heist", "Doomsday Heist", "Bunker", "MC Business",
-        "Nightclub", "Arcade", "Agency", "Kosatka", "Terrorbyte", "Avenger", "MOC"
+        "Nightclub", "Arcade", "Agency", "Kosatka", "Terrorbyte", "Avenger", "MOC",
+        // Wiki karşılaştırmasıyla eklenenler (gta.fandom.com)
+        "Harold Joseph", "Bradley Snider", "Ronald Jakowski", "Wade Hebert", "Molly Schultz", "Steven Haines",
+        "David Norton", "James De Santa", "Tracey De Santa", "Amanda De Santa",
+        "Downtown Los Santos", "South Los Santos", "East Los Santos", "La Puerta", "Legion Square",
+        "Downtown Vinewood", "East Vinewood", "Banning", "Vespucci Canals", "Puerto Del Sol", "North Chumash",
+        "Marina Drive", "Route 68",
+        "Franklin and Lamar", "Pulling Favors", "The Long Stretch", "Hood Safari", "Father/Son", "Marriage Counseling",
+        "Daddy's Little Girl", "Mr. Philips", "Fame or Shame", "Did Somebody Say Yoga?", "Minor Turbulence",
+        "Bury the Hatchet", "Reuniting the Family", "Friend Request", "Casing the Jewel Store",
+        "The Hotel Assassination", "Surveying the Score", "Cleaning out the Bureau", "Planning the Big Score",
+        "The Jewel Store Job", "The Merryweather Heist", "The Bureau Raid", "Blitz Play", "The Paleto Score",
+        "Nervous Ron", "Friends Reunited", "Scouting the Port", "Hang Ten", "Trevor Philips Industries",
+        "Crystal Maze", "Dead Man Walking", "Three's Company", "By the Book", "Paleto Score Setup",
+        "Monkey Business", "The Wrap Up", "I Fought the Law...", "Eye in the Sky", "Deep Inside", "Pack Man",
+        "Mr. Richards", "The Ballad of Rocco", "Legal Trouble", "Caida Libre", "Fresh Meat", "Architect's Plans",
+        "Lamar Down", "Something Sensible", "The Time's Come", "The Third Way",
+        "Gusenberg Sweeper", "Combat PDW", "Railgun", "Minigun"
     )
 
     val GTA5_SOZLUK = mapOf(
@@ -120,7 +137,24 @@ object OyunTerimleri {
         "invite only session" to "Davetli oturum",
         "public session" to "Herkese açık oturum",
         "find new session" to "Yeni oturum bul",
-        "go solo" to "Tek başına"
+        "go solo" to "Tek başına",
+        // Silah çarkı adları (gta.fandom.com silah listesiyle karşılaştırıldı)
+        "fist" to "Yumruk", "knuckle duster" to "Muşta", "bottle" to "Şişe", "antique cavalry dagger" to "Antika süvari hançeri",
+        "knife" to "Bıçak", "machete" to "Pala", "hatchet" to "Balta", "hammer" to "Çekiç", "crowbar" to "Levye",
+        "nightstick" to "Cop", "golf club" to "Golf sopası", "baseball bat" to "Beyzbol sopası", "stun gun" to "Şok tabancası",
+        "sns pistol" to "SNS tabanca", "vintage pistol" to "Antika tabanca", "ap pistol" to "AP tabanca",
+        "heavy pistol" to "Ağır tabanca", "pistol .50" to "Tabanca .50", "flare gun" to "İşaret fişeği tabancası",
+        "marksman pistol" to "Nişancı tabancası", "heavy revolver" to "Ağır altıpatlar", "assault smg" to "Taarruz SMG",
+        "machine pistol" to "Makineli tabanca", "mg" to "Makineli tüfek", "combat mg" to "Muharebe makineli tüfeği",
+        "musket" to "Misket tüfeği", "sawed-off shotgun" to "Kesik pompalı", "bullpup shotgun" to "Bullpup pompalı",
+        "heavy shotgun" to "Ağır pompalı", "assault shotgun" to "Taarruz pompalısı", "advanced rifle" to "Gelişmiş tüfek",
+        "special carbine" to "Özel karabina", "bullpup rifle" to "Bullpup tüfek", "marksman rifle" to "Nişancı tüfeği",
+        "firework launcher" to "Havai fişek atar", "homing launcher" to "Güdümlü roketatar", "jerry can" to "Benzin bidonu",
+        "ball" to "Top", "tear gas" to "Göz yaşartıcı gaz", "molotov cocktail" to "Molotof kokteyli",
+        "molotov" to "Molotof", "grenade" to "El bombası", "proximity mine" to "Yakınlık mayını",
+        "unarmed" to "Silahsız", "melee" to "Yakın dövüş", "handguns" to "Tabancalar", "shotguns" to "Pompalılar",
+        "machine guns" to "Makineli tüfekler", "assault rifles" to "Taarruz tüfekleri", "sniper rifles" to "Keskin nişancı tüfekleri",
+        "heavy weapons" to "Ağır silahlar", "thrown" to "Fırlatılabilir"
     )
 
     val MW2_ISIM = listOf(
