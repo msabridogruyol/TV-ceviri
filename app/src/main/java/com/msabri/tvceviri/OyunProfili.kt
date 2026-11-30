@@ -29,7 +29,7 @@ data class OyunProfili(
         val GTA5 = OyunProfili(
             id = "gta5",
             ad = "GTA 5",
-            isimler = listOf(
+            isimler = OyunTerimleri.GTA5_ISIM + listOf(
                 // Karakterler
                 "Franklin", "Michael", "Trevor", "Lamar", "Franklin Clinton", "Michael De Santa", "Trevor Philips",
                 "Lamar Davis", "Jimmy", "Tracey", "Amanda", "De Santa", "Lester", "Lester Crest", "Simeon",
@@ -52,7 +52,7 @@ data class OyunProfili(
                 "O'Neil", "Epsilon", "Lifeinvader", "Cluckin' Bell", "Burger Shot", "Pisswasser", "Benny's",
                 "Vanilla Unicorn", "Maze Bank", "Union Depository", "Bawsaq", "Premium Deluxe Motorsport"
             ),
-            sozluk = mapOf(
+            sozluk = OyunTerimleri.GTA5_SOZLUK + mapOf(
                 "wasted" to "Öldün",
                 "busted" to "Yakalandın",
                 "mission passed" to "Görev Tamamlandı",
@@ -111,7 +111,7 @@ data class OyunProfili(
         val MW2 = OyunProfili(
             id = "mw2",
             ad = "CoD Modern Warfare II",
-            isimler = listOf(
+            isimler = OyunTerimleri.MW2_ISIM + listOf(
                 "Price", "Captain Price", "Soap", "MacTavish", "Ghost", "Gaz", "Kyle Garrick", "Farah", "Alex",
                 "Laswell", "Kate Laswell", "Graves", "Phillip Graves", "Shepherd", "Hassan", "Hassan Zyani",
                 "Valeria", "El Sin Nombre", "Alejandro", "Rudy", "Nikolai", "Makarov", "Nikto", "Konig",
@@ -120,7 +120,7 @@ data class OyunProfili(
                 "Chicago", "Warzone", "DMZ", "Spec Ops", "Gunsmith", "AC-130", "Black Hawk", "Little Bird",
                 "Bravo", "Alpha", "Charlie", "Delta", "Echo", "Overlord", "Nikolai"
             ),
-            sozluk = mapOf(
+            sozluk = OyunTerimleri.MW2_SOZLUK + mapOf(
                 "tango down" to "Hedef etkisiz",
                 "target down" to "Hedef etkisiz",
                 "enemy down" to "Düşman etkisiz",
@@ -195,7 +195,7 @@ data class OyunProfili(
                 "Tartosa", "Copperdale", "San Sequoia", "Chestnut Ridge", "Tomarang", "Ciudad Enamorada",
                 "Bella Goth", "Mortimer Goth", "Goth", "Landgraab", "Plumbob", "Grim Reaper"
             ),
-            sozluk = mapOf(
+            sozluk = OyunTerimleri.SIMS4_SOZLUK + mapOf(
                 // İhtiyaçlar
                 "hunger" to "Açlık", "energy" to "Enerji", "bladder" to "Tuvalet", "hygiene" to "Hijyen",
                 "fun" to "Eğlence", "social" to "Sosyal", "needs" to "İhtiyaçlar",
