@@ -170,7 +170,10 @@ object PaketYonetici {
             sozluk = sozluk,
             baglam = o.optString("baglam", "Bir video oyunu."),
             bolgeUst = o.optInt("bolgeUst", 74).coerceIn(0, 94),
-            bolgeAlt = o.optInt("bolgeAlt", 96).coerceIn(6, 100)
+            bolgeAlt = o.optInt("bolgeAlt", 96).coerceIn(6, 100),
+            argo = HashMap<String, String>().apply {
+                o.optJSONObject("argo")?.let { a -> a.keys().forEach { k -> a.optString(k).takeIf { it.isNotBlank() }?.let { put(k.trim(), it) } } }
+            }
         )
         return o.optInt("surum", 1) to p
     }

@@ -118,6 +118,10 @@ KURALLAR
   Hedef: 250-450 terim; her kategoriden en az 20, replik en az 60.
 - Türkçe: oyunun resmi Türkçe sürümü varmış gibi doğal, kısa, tutarlı. Butonlarda emir kipi ("Devam Et", "Kaydet").
   Menü başlıklarında Başlık Düzeni. Özel adları Türkçe terimin içinde aynen bırak. Tırnak, açıklama ekleme.
+- argo: oyunda geçen argo, jargon, kısaltma ve uydurma kelimeler (sokak argosu, askerî kısaltmalar, oyun dünyasına özgü
+  kelimeler) ve her birinin ANLAŞILIR İNGİLİZCE karşılığı (Türkçe değil). Makine çevirisinden önce uygulanır.
+  Örnek: "homie" → "friend", "five-o" → "police", "exfil" → "extraction", "LZ" → "landing zone". 20-80 kelime.
+  Anlamı bağlama göre değişen sıradan kelimeleri (piece, ride, heat, actual) ekleme.
 - baglam: Türkçe 3-5 cümle: tür, dünya/dönem, ana karakterler ve ilişkileri, diyalog üslubu (argo/resmi/esprili), çeviride dikkat edilecekler.
 - bolgeUst/bolgeAlt: altyazının ekran yüksekliğine göre başladığı/bittiği yüzde (genelde 74/96; konuşmacı adı üstte yazıyorsa 70/96).
 - Oyunun diyalog/altyazı cümlelerini kopyalama.
@@ -135,6 +139,7 @@ $notlar
    "en":{"type":"STRING"},"tr":{"type":"STRING"},
    "kategori":{"type":"STRING","enum":["menu","ayarlar","istem","bildirim","oynanis","cok_oyunculu","replik"]}},
    "required":["en","tr","kategori"]}},
+ "argo":{"type":"ARRAY","items":{"type":"OBJECT","properties":{"kelime":{"type":"STRING"},"anlam":{"type":"STRING"}},"required":["kelime","anlam"]}},
  "baglam":{"type":"STRING"},
  "bolgeUst":{"type":"INTEGER"},"bolgeAlt":{"type":"INTEGER"}},
  "required":["ad","isimler","terimler","baglam","bolgeUst","bolgeAlt"]}
@@ -211,6 +216,15 @@ $notlar
             .put("isimler", JSONArray(isimler.toList())).put("sozluk", sozluk)
             .put("baglam", o.optString("baglam", "Bir video oyunu.").take(1200))
             .put("bolgeUst", ust).put("bolgeAlt", alt)
+            .put("argo", JSONObject().apply {
+                o.optJSONArray("argo")?.let { a ->
+                    for (i in 0 until a.length()) {
+                        val x = a.optJSONObject(i) ?: continue
+                        val k = x.optString("kelime").trim(); val v = x.optString("anlam").trim()
+                        if (k.length in 2..30 && v.length in 2..60 && !k.equals(v, true) && k.lowercase() !in SIRADAN) put(k, v)
+                    }
+                }
+            })
             .put("kaynak", "yapay_zeka")
     }
 

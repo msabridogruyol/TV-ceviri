@@ -15,7 +15,9 @@ data class OyunProfili(
     val sozluk: Map<String, String>,
     val baglam: String,
     val bolgeUst: Int,
-    val bolgeAlt: Int
+    val bolgeAlt: Int,
+    /** Oyuna özel argo/jargon → anlaşılır İngilizce (çeviriden önce) */
+    val argo: Map<String, String> = emptyMap()
 ) {
     fun sozlukteBul(metin: String): String? {
         val temiz = metin.trim().trimEnd('.', '!', ':', '…').trim()
@@ -102,7 +104,8 @@ data class OyunProfili(
                 "Trevor dengesiz ve çok küfürlü biri, Lamar Franklin'in arkadaşı. Konuşmaları resmi değil, " +
                 "günlük ve argolu Türkçeyle; görev talimatlarını kısa ve net emir kipiyle çevir.",
             bolgeUst = 76,
-            bolgeAlt = 96
+            bolgeAlt = 96,
+            argo = OyunArgo.GTA5
         )
 
         val SPLIT_FICTION = OyunProfili(
@@ -200,7 +203,8 @@ data class OyunProfili(
                 "üzerine görev yapar. Telsiz konuşmaları kısa, net ve askerî jargonla; Türkçede de kısa askerî komutlarla çevir " +
                 "(\"Copy\" = Anlaşıldı, \"Tango down\" = Hedef etkisiz). Kod adlarını ve rütbeleri çevirme.",
             bolgeUst = 70,
-            bolgeAlt = 92
+            bolgeAlt = 92,
+            argo = OyunArgo.MW2
         )
 
         val SIMS4 = OyunProfili(
@@ -267,7 +271,8 @@ data class OyunProfili(
                 "Arayüz metinlerini kısa ve oyunun Türkçe sürümü varmış gibi doğal çevir; bildirimlerde samimi, esprili bir dil kullan. " +
                 "Para birimi Simoleon (§); WooHoo kelimesini çevirme.",
             bolgeUst = 60,
-            bolgeAlt = 98
+            bolgeAlt = 98,
+            argo = OyunArgo.SIMS4
         )
 
         /** Uygulamanın içinde gelen paketler (internet olmadan da çalışır). */

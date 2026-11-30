@@ -70,12 +70,30 @@ object Argo {
     /** Sonu düşük -ing: goin' → going, askin' → asking (yalnızca 4+ harfli kökler) */
     private val dusukIng = Regex("\\b(\\p{L}{3,})in'(?![\\p{L}])", RegexOption.IGNORE_CASE)
 
-    fun duzelt(metin: String): String {
+    fun duzelt(metin: String, profil: OyunProfili? = null): String {
         var s = dusukIng.replace(metin) { it.groupValues[1] + "ing" }
+        // Oyuna özel argo önce (ör. "trippin'" genel kuraldan önce "overreacting" olsun)
+        if (profil != null && profil.argo.isNotEmpty()) {
+            for ((desen, yerine) in oyunKurallari(profil)) s = desen.replace(s) { m -> buyukHarfKoru(m.value, yerine) }
+        }
         for ((desen, yerine) in kurallar) {
             s = desen.replace(s) { m -> buyukHarfKoru(m.value, yerine) }
         }
         return s
+    }
+
+    @Volatile private var sonProfil: OyunProfili? = null
+    @Volatile private var sonKurallar: List<Pair<Regex, String>> = emptyList()
+
+    private fun oyunKurallari(p: OyunProfili): List<Pair<Regex, String>> {
+        if (sonProfil === p) return sonKurallar
+        val l = p.argo.entries.sortedByDescending { it.key.length }.map { (k, v) ->
+            // Kısaltmalar (LZ, HVT, OG) yalnızca BÜYÜK harfle yazıldığında eşleşsin; "op", "rv" gibi küçük kelimelerle karışmasın
+            val secenek = if (k.length <= 4 && k == k.uppercase() && k.any { it.isLetter() }) emptySet() else setOf(RegexOption.IGNORE_CASE)
+            Regex("(?<![\\p{L}'])" + Regex.escape(k) + "(?![\\p{L}])", secenek) to v
+        }
+        sonKurallar = l; sonProfil = p
+        return l
     }
 
     private fun buyukHarfKoru(orijinal: String, yeni: String): String =

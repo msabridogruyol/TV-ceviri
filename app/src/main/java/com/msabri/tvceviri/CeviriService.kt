@@ -1185,7 +1185,7 @@ class CeviriService : Service() {
         val c = cevirmen
         val cevrimdisi = {
             if (c == null) sonuc(null) else try {
-                c.translate(Argo.duzelt(cumleDuzenle(parca)))
+                c.translate(Argo.duzelt(cumleDuzenle(parca), OyunProfili.bul(ayar.oyunId)))
                     .addOnSuccessListener { tr ->
                         val v = tr.trim()
                         if (v.isEmpty()) sonuc(null) else { onbellek.put(anahtar, v); sonuc(v) }
@@ -1209,7 +1209,7 @@ class CeviriService : Service() {
                     if (kalici.length >= 4) bellek().ekle(kalici, tr, yapayZeka = false)
                     sonuc(tr)
                 }
-                val duz = Argo.duzelt(cumleDuzenle(parca))
+                val duz = Argo.duzelt(cumleDuzenle(parca), OyunProfili.bul(ayar.oyunId))
                 val maske = IsimKoruma.maskele(duz, profil)
                 if (maske == null) {
                     CevrimiciCeviri.cevir(duz) { tr -> if (tr != null) kaydet(tr) else cevrimdisi() }
@@ -1348,7 +1348,7 @@ class CeviriService : Service() {
 
         // 2) Kalanlar TEK istekte (menüde 20-40 satır sırayla beklemesin)
         if (kalan.size >= 2 && ayar.cevrimici && CevrimiciCeviri.kullanilabilir) {
-            CevrimiciCeviri.cevirToplu(kalan.map { Argo.duzelt(cumleDuzenle(satirlar[it].first)) }) { liste ->
+            CevrimiciCeviri.cevirToplu(kalan.map { Argo.duzelt(cumleDuzenle(satirlar[it].first), OyunProfili.bul(ayar.oyunId)) }) { liste ->
                 if (nesil != ceviriNesli || !sayfaGosteriliyor) return@cevirToplu
                 if (liste == null) { tekTek(); return@cevirToplu }
                 kalan.forEachIndexed { k, i ->
