@@ -36,7 +36,10 @@ class Katman(private val context: Context, private val ekranYukseklik: Int) {
         PixelFormat.TRANSLUCENT
     )
 
+    private var renkAcik = true
+
     fun kur(ayar: Ayarlar) {
+        renkAcik = ayar.konusmaciRenk
         kaldir()
         maksSatir = ayar.maksSatir
         val yaziPx = ayar.yaziBoyutu.toFloat()
@@ -91,6 +94,7 @@ class Katman(private val context: Context, private val ekranYukseklik: Int) {
 
     /** Ayarlar değişince şeridi yeni konum/boyutla yeniden kurar; gösterilen metni korur. */
     fun yenile(ayar: Ayarlar) {
+        renkAcik = ayar.konusmaciRenk
         val eskiMetin = turkce?.text?.toString()
         val gorunur = kutu?.visibility == View.VISIBLE
         kur(ayar)
@@ -102,7 +106,7 @@ class Katman(private val context: Context, private val ekranYukseklik: Int) {
         if (tr.text?.toString() == ceviri && kutu?.visibility == View.VISIBLE) return // gereksiz yeniden çizim yok
         // Alt alta parçalar varsa hepsi görünsün (ayardaki satır sınırının altına düşmeden)
         tr.maxLines = maxOf(maksSatir, ceviri.count { it == '\n' } + 1)
-        tr.text = ceviri
+        tr.text = Renklendir.uygula(ceviri, renkAcik)
         orijinal?.let { o ->
             if (o.visibility != View.GONE) {
                 o.text = kaynak ?: ""

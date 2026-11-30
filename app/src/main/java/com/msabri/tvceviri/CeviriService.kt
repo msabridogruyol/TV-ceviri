@@ -63,6 +63,7 @@ class CeviriService : Service() {
         const val EYLEM_ACKAPA = "ac_kapa"
         /** Yeşil tuş: o anki ekranın tamamını çevir / çevirileri kapat */
         const val EYLEM_SAYFA = "sayfa"
+        const val EYLEM_GECMIS = "gecmis"
         private const val SAYFA_SURESI_MS = 20_000L
         /** "AD: konuşma" biçimi (ad en çok 3 kelime, büyük harfle başlar) */
         private val KONUSMACI = Regex("^([A-ZÇĞİÖŞÜ][\\p{L}.'’-]*(?: [A-ZÇĞİÖŞÜ][\\p{L}.'’-]*){0,2}):\\s+(.+)$")
@@ -137,6 +138,11 @@ class CeviriService : Service() {
     // Sayfa çevirisi (yeşil tuş)
     @Volatile private var sayfaIstek = false      // bir sonraki kare tam ekran okunacak
     @Volatile private var sayfaKaresi = false     // şu an işlenen kare sayfa karesi
+    @Volatile private var kesifIstek = false      // altyazı yeri öğrenmek için sessiz tam ekran okuma
+    @Volatile private var kesifKaresi = false
+    private var ogrenme: BolgeOgrenme? = null
+    private var ogrenmeOyun: String? = null
+    private var ogrenmeBitis = 0L
     private var sayfaGosteriliyor = false
     private var sayfaKatman: MenuKatman? = null
     private var ceviriNesli = 0
@@ -151,6 +157,60 @@ class CeviriService : Service() {
     private var bellekOyun = ""
 
     /** Seçili oyunun kalıcı çeviri belleği (oyun değişirse yenisi yüklenir). */
+    // ------------------------------------------------------------------ Geçmiş ve telefondan düzeltme
+
+    private val gecmisListe = ArrayDeque<Pair<String, String>>()   // (ingilizce, türkçe), en yeni başta
+    private var duzeltme: Duzeltmeler? = null
+    private var sunucu: DuzeltmeSunucu? = null
+    private var gecmisKatman: GecmisKatman? = null
+    private val gecmisKapat = Runnable { gecmisKatman?.kapat() }
+
+    private fun duz(): Duzeltmeler {
+        val d = duzeltme
+        if (d != null && d.oyunId == ayar.oyunId) return d
+        return Duzeltmeler(this, ayar.oyunId).also { duzeltme = it }
+    }
+
+    private fun gecmiseEkle(en: String, tr: String) {
+        if (en.isBlank() || tr.isBlank()) return
+        synchronized(gecmisListe) {
+            gecmisListe.removeAll { it.first == en }
+            gecmisListe.addFirst(en to tr)
+            while (gecmisListe.size > 30) gecmisListe.removeLast()
+        }
+    }
+
+    private fun sunucuyuBaslat() {
+        if (sunucu != null) return
+        sunucu = DuzeltmeSunucu(
+            gecmis = { synchronized(gecmisListe) { gecmisListe.toList() } },
+            depo = { duz() },
+            oyunAdi = { OyunProfili.bul(ayar.oyunId).ad },
+            kaydedildi = { en, tr ->
+                ana.post {
+                    gecmiseEkle(en, tr)
+                    onbellek.evictAll(); geminiOnbellek.evictAll()
+                    sonNormal = ""; oncekiImza = null   // ekrandaki altyazı düzeltilmiş hâliyle yeniden çizilsin
+                    katman?.bilgi("✓ Düzeltme kaydedildi")
+                    ana.postDelayed({ if (sonNormal.isEmpty()) katman?.gizle() }, 1500)
+                }
+            }
+        ).also { runCatching { it.baslat() } }
+    }
+
+    /** Mavi tuş: son altyazılar + düzeltme QR'ı (tekrar basınca ya da 20 sn sonra kapanır). */
+    private fun gecmisTusu() {
+        if (!calisiyor) return
+        val k = gecmisKatman ?: GecmisKatman(this).also { gecmisKatman = it }
+        if (k.acik) { k.kapat(); ana.removeCallbacks(gecmisKapat); return }
+        sunucuyuBaslat()
+        val adres = sunucu?.adres
+        val qr = adres?.let { Qr.bitmap(it, 300) }
+        k.goster(synchronized(gecmisListe) { gecmisListe.toList() }, qr, adres)
+        ana.removeCallbacks(gecmisKapat)
+        ana.postDelayed(gecmisKapat, 20_000)
+    }
+
     private fun bellek(): CeviriBellegi {
         val oyun = ayar.oyunId
         val b = bellek
@@ -180,6 +240,7 @@ class CeviriService : Service() {
             EYLEM_AYAR_YENILE -> { ayarlariUygula(); return START_NOT_STICKY }
             EYLEM_ACKAPA -> { acKapa(); return START_NOT_STICKY }
             EYLEM_SAYFA -> { sayfaTusu(); return START_NOT_STICKY }
+            EYLEM_GECMIS -> { gecmisTusu(); return START_NOT_STICKY }
         }
         if (calisiyor) return START_NOT_STICKY
 
@@ -312,10 +373,17 @@ class CeviriService : Service() {
 
     private fun ekranKapaninca() {
         // TV bekleme moduna geçince boşuna çalışmasın
+        // PS5 modunda "TV açılınca hazır" açıksa kapanmaz: uyur, ekran açılınca yeniden bağlanır
         val alici = object : BroadcastReceiver() {
-            override fun onReceive(c: Context?, i: Intent?) { stopSelf() }
+            override fun onReceive(c: Context?, i: Intent?) {
+                val uyuyabilir = ps5Modu && ayar.otomatikBaslat
+                when (i?.action) {
+                    Intent.ACTION_SCREEN_OFF -> if (uyuyabilir) uyu() else stopSelf()
+                    Intent.ACTION_SCREEN_ON -> if (uyuyabilir) uyan()
+                }
+            }
         }
-        val filtre = IntentFilter(Intent.ACTION_SCREEN_OFF)
+        val filtre = IntentFilter(Intent.ACTION_SCREEN_OFF).apply { addAction(Intent.ACTION_SCREEN_ON) }
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(alici, filtre, Context.RECEIVER_NOT_EXPORTED)
         else registerReceiver(alici, filtre)
         ekranKapaliAlici = alici
@@ -438,7 +506,8 @@ class CeviriService : Service() {
                     sanalEkran?.surface = okuyucu?.surface
                     kareBekleniyor = false
                 }
-                val sayfaBekliyor = sayfaIstek
+                ogrenmeAdimi(simdi)
+                val sayfaBekliyor = sayfaIstek || kesifIstek
                 if ((sayfaBekliyor || (!duraklatildi && !sayfaGosteriliyor)) && !mesgul && !kareBekleniyor &&
                     modelHazir && (sayfaBekliyor || simdi > cerceveBitis)) {
                     kareBekleniyor = true
@@ -461,7 +530,9 @@ class CeviriService : Service() {
         kareBekleniyor = false
         if (!surekliMod) runCatching { sanalEkran?.surface = null } // ekran kopyalamayı durdur
         // Türkçe paket hazır değilse ya da yeşil çerçeve gösteriliyorsa bu kareyi kullanma
-        val sayfa = sayfaIstek
+        val sayfa = sayfaIstek || kesifIstek
+        kesifKaresi = !sayfaIstek && kesifIstek
+        kesifIstek = false
         if (!modelHazir || (!sayfa && SystemClock.uptimeMillis() < cerceveBitis)) { img.close(); return }
         sayfaKaresi = sayfa
         if (sayfa) sayfaIstek = false
@@ -473,7 +544,7 @@ class CeviriService : Service() {
         } finally {
             img.close()
         }
-        if (serit != null) seritiIsle(serit)
+        if (serit != null) seritiIsle(serit) else { sayfaKaresi = false; kesifKaresi = false }
     }
 
     private fun seritSinirlari(): Pair<Int, Int> {
@@ -592,7 +663,7 @@ class CeviriService : Service() {
     }
 
     private fun seritiIsle(serit: Bitmap) {
-        if (sayfaKaresi) { sayfaOku(serit); return }
+        if (sayfaKaresi) { if (kesifKaresi) kesifOku(serit) else sayfaOku(serit); return }
         bolucuKontrol(serit)
         // Hızlı ön kontrol: bölge değişmediyse OCR'a gerek yok
         val imza = imzaCikar(serit)
@@ -638,6 +709,54 @@ class CeviriService : Service() {
                 .addOnCompleteListener { mesgul = false }
         } catch (t2: Throwable) {
             mesgul = false
+        }
+    }
+
+    /**
+     * Altyazı yerini öğrenme: paketi olmayan (genel / yapay zekâ) oyunda, oyun başına bir kez, ilk dakikalarda
+     * 5 sn'de bir sessiz tam ekran okuma yapılır. Yeterli örnek birikince okuma bölgesi kendiliğinden ayarlanır.
+     */
+    private fun ogrenmeAdimi(simdi: Long) {
+        val id = ayar.oyunId
+        val gerekli = ayar.otomatikBolge && !duraklatildi && !sayfaGosteriliyor && !uyuyor &&
+            (id == "genel" || id.startsWith("yz_")) &&
+            !getSharedPreferences("bolge", MODE_PRIVATE).getBoolean("ogrenildi_$id", false)
+        if (!gerekli) { if (ogrenmeOyun != null && ogrenmeOyun != id) { ogrenme = null; ogrenmeOyun = null }; return }
+        if (ogrenmeOyun != id) {
+            ogrenmeOyun = id; ogrenme = BolgeOgrenme(yakalaG, yakalaY); ogrenmeBitis = simdi + 8 * 60_000L
+            sonKesif = simdi
+        }
+        if (simdi > ogrenmeBitis) return
+        if (simdi - sonKesif >= 5000 && !kesifIstek && !sayfaIstek) { sonKesif = simdi; kesifIstek = true }
+    }
+    private var sonKesif = 0L
+
+    private fun kesifOku(kare: Bitmap) {
+        val t = tanima ?: run { sayfaKaresi = false; kesifKaresi = false; return }
+        mesgul = true
+        try {
+            t.process(InputImage.fromBitmap(kare, 0))
+                .addOnSuccessListener { sonuc ->
+                    val o = ogrenme ?: return@addOnSuccessListener
+                    o.ekle(sonuc.textBlocks.flatMap { it.lines }.mapNotNull { l ->
+                        val k = l.boundingBox ?: return@mapNotNull null
+                        l.text to BolgeOgrenme.Kutu(k.left, k.top, k.right, k.bottom)
+                    })
+                    val bolge = o.sonuc() ?: return@addOnSuccessListener
+                    ana.post {
+                        if (!calisiyor) return@post
+                        val id = ogrenmeOyun ?: return@post
+                        getSharedPreferences("bolge", MODE_PRIVATE).edit().putBoolean("ogrenildi_$id", true).apply()
+                        ogrenme = null
+                        ayar.bolgeAlt = 100; ayar.bolgeUst = bolge.first; ayar.bolgeAlt = bolge.second
+                        ayarlariUygula()
+                        katman?.bilgi("📍 Altyazı yeri bulundu: ekranın %${bolge.first}–%${bolge.second} arası")
+                        ana.postDelayed({ if (sonNormal.isEmpty()) katman?.gizle() }, 3000)
+                    }
+                }
+                .addOnCompleteListener { mesgul = false; sayfaKaresi = false; kesifKaresi = false }
+        } catch (e: Throwable) {
+            mesgul = false; sayfaKaresi = false; kesifKaresi = false
         }
     }
 
@@ -868,7 +987,7 @@ class CeviriService : Service() {
         val sabit = arrayOfNulls<String>(parcalar.size)
         val atla = BooleanArray(parcalar.size)
         parcalar.forEachIndexed { i, (_, p) ->
-            val sozluk = profil.sozlukteBul(p) ?: OyunSozlugu.bul(p) ?: GenelPaket.bul(p)
+            val sozluk = duz().bul(p) ?: profil.sozlukteBul(p) ?: OyunSozlugu.bul(p) ?: GenelPaket.bul(p)
             if (sozluk != null) sabit[i] = sozluk else if (turkceGibi(p)) atla[i] = true
         }
         val bel = bellek()
@@ -954,6 +1073,7 @@ class CeviriService : Service() {
             sonCeviriBilgi = "Çeviri: $kaynak, ${SystemClock.uptimeMillis() - baslangic} ms"
             tanilamaYaz()
         }
+        parcalar.forEachIndexed { i, (_, en) -> sonuclar[i]?.let { tr -> gecmiseEkle(en, tr) } }
         val grupCeviri = gruplar.indices.map { gi ->
             parcalar.indices.filter { parcalar[it].first == gi }.mapNotNull { sonuclar[it] }.joinToString("\n")
         }
@@ -989,6 +1109,7 @@ class CeviriService : Service() {
      */
     private fun tekCevir(parca: String, sonuc: (String?) -> Unit) {
         val profil = OyunProfili.bul(ayar.oyunId)
+        duz().bul(parca)?.let { sonuc(it); return }       // kullanıcı düzeltmesi her şeyden önce
         profil.sozlukteBul(parca)?.let { sonuc(it); return }
         // Satırın tamamı bir ad ("Grove Street", "Ghost"): çevrilmeden aynen kalır
         IsimKoruma.tamAd(parca, profil)?.let { sonuc(it); return }
@@ -1110,6 +1231,7 @@ class CeviriService : Service() {
      */
     private fun yerelBul(parca: String): String? {
         val profil = OyunProfili.bul(ayar.oyunId)
+        duz().bul(parca)?.let { return it }
         profil.sozlukteBul(parca)?.let { return it }
         IsimKoruma.tamAd(parca, profil)?.let { return it }
         OyunSozlugu.bul(parca)?.let { return it }
@@ -1287,6 +1409,28 @@ class CeviriService : Service() {
     // ------------------------------------------------------------------ Kapatma
 
     private var tanima5: OyunTanima? = null
+    @Volatile private var uyuyor = false
+
+    /** TV bekleme modunda: PS5 bağlantısını ve taramayı bırak (hizmet ayakta kalır). */
+    private fun uyu() {
+        if (uyuyor || !calisiyor) return
+        uyuyor = true
+        isciHandler?.removeCallbacks(tara)
+        tanima5?.durdur(); tanima5 = null
+        runCatching { ps5?.durdur() }
+        ps5 = null
+        okuyucu = null
+        katman?.gizle(); yerinde?.gizle(); sayfaKatman?.temizle()
+        sonNormal = ""; oncekiImza = null
+    }
+
+    /** TV açıldı: PS5'e yeniden bağlan (PS5 dinlenme modundaysa uyandırılır). */
+    private fun uyan() {
+        if (!uyuyor || !calisiyor) return
+        uyuyor = false
+        katman?.bilgi("TV Çeviri hazır • PS5'e bağlanılıyor…")
+        ps5BaglantisiniBaslat()
+    }
 
     /** PS5'te açılan oyun değişti: paketi varsa seç (gerekirse indir), yoksa bilgi ver. */
     private fun oyunAlgilandi(uygulama: String) {
@@ -1313,6 +1457,8 @@ class CeviriService : Service() {
     override fun onDestroy() {
         calisiyor = false
         tanima5?.durdur(); tanima5 = null
+        sunucu?.durdur(); sunucu = null
+        gecmisKatman?.kapat()
         ana.removeCallbacksAndMessages(null)
         runCatching { ps5?.durdur() }
         ps5 = null

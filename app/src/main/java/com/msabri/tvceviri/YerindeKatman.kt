@@ -55,7 +55,7 @@ class YerindeKatman(private val context: Context) {
             val maksG = if (p.yarimEkran) (ekranG * 0.48f).toInt() else ekranG * ayar.seritGenislik / 100
             Gorunum.uygula(tv, ayar, maksG)
             tv.maxLines = maxOf(ayar.maksSatir, p.metin.count { it == '\n' } + 1)
-            tv.text = p.metin
+            tv.text = Renklendir.uygula(p.metin, ayar.konusmaciRenk)
             tv.minWidth = minOf(p.alan.width() + 24, maksG)
             // Ölç ve orijinal altyazının ortasına hizala; alt kenarı orijinalin alt kenarına yakın tut
             tv.measure(

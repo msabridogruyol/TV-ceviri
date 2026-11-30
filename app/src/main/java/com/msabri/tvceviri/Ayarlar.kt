@@ -106,6 +106,25 @@ class Ayarlar(context: Context) {
         set(v) = p.edit().putInt("ps5Kalite", v.mod(2)).apply()
 
     /** Seçili oyun profili (OyunProfili.id) */
+    /** TV açılınca PS5 çevirisini kendiliğinden başlat (PS5 modunda) */
+    var otomatikBaslat: Boolean
+        get() = p.getBoolean("otomatikBaslat", true)
+        set(v) = p.edit().putBoolean("otomatikBaslat", v).apply()
+
+    /** Paketi olmayan oyunda altyazının ekrandaki yerini kendisi bulsun */
+    var otomatikBolge: Boolean
+        get() = p.getBoolean("otomatikBolge", true)
+        set(v) = p.edit().putBoolean("otomatikBolge", v).apply()
+
+    /** Konuşmacı adına göre renkli altyazı */
+    var konusmaciRenk: Boolean
+        get() = p.getBoolean("konusmaciRenk", true)
+        set(v) = p.edit().putBoolean("konusmaciRenk", v).apply()
+
+    var gecmisTus: Int
+        get() = p.getInt("gecmisTus", android.view.KeyEvent.KEYCODE_PROG_BLUE)
+        set(v) = p.edit().putInt("gecmisTus", v).apply()
+
     /** PS5'te açılan oyunu tanıyıp paketini kendiliğinden seç */
     var otomatikOyun: Boolean
         get() = p.getBoolean("otomatikOyun", true)

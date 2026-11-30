@@ -81,7 +81,10 @@ jobs:
         run: gradle :app:assembleRelease --no-daemon --stacktrace
 
       - name: APK adini duzenle
-        run: cp app/build/outputs/apk/release/app-release.apk tv-ceviri.apk
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk tv-ceviri.apk
+          echo "{\"versionCode\": ${{ github.run_number }}}" > surum.json
+          cat surum.json
 
       - uses: actions/upload-artifact@v4
         with:
@@ -101,5 +104,7 @@ jobs:
             3. **Yükle**'ye basın. Güncellerken aynı adımları tekrarlayın, ayarlarınız silinmez.
 
             Ayrıntılı kullanım için ana sayfadaki anlatıma bakın.
-          files: tv-ceviri.apk
+          files: |
+            tv-ceviri.apk
+            surum.json
           make_latest: true

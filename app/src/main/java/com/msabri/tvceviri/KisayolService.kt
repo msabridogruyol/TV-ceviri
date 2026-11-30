@@ -17,6 +17,17 @@ import android.view.accessibility.AccessibilityEvent
 class KisayolService : AccessibilityService() {
 
     private var secici: OyunSecici? = null
+    private var ekranAlici: android.content.BroadcastReceiver? = null
+
+    // Erişilebilirlik hizmeti TV açılınca sistemce başlatılır: ekran açılınca çeviri kapalıysa başlat
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        val a = object : android.content.BroadcastReceiver() {
+            override fun onReceive(c: Context?, i: Intent?) { OtomatikBaslat.dene(this@KisayolService, "ekran açıldı") }
+        }
+        runCatching { registerReceiver(a, android.content.IntentFilter(Intent.ACTION_SCREEN_ON)); ekranAlici = a }
+        OtomatikBaslat.dene(this, "kısayol hizmeti")
+    }
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
         val ayar = Ayarlar(this)
@@ -47,6 +58,12 @@ class KisayolService : AccessibilityService() {
             }.onFailure { Uygulama.hataKaydet(this, "Oyun seçici açılamadı", it) }
             return true
         }
+        if (kod == ayar.gecmisTus && CeviriService.calisiyor) {
+            if (event.action == KeyEvent.ACTION_UP && event.repeatCount == 0) runCatching {
+                startService(Intent(this, CeviriService::class.java).setAction(CeviriService.EYLEM_GECMIS))
+            }
+            return true
+        }
         val altyazi = kod == ayar.kisayolTus
         val sayfa = kod == ayar.menuTus
         if (!altyazi && !sayfa) return false
@@ -74,7 +91,11 @@ class KisayolService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
     override fun onInterrupt() {}
-    override fun onDestroy() { secici?.kapat(); super.onDestroy() }
+    override fun onDestroy() {
+        secici?.kapat()
+        ekranAlici?.let { runCatching { unregisterReceiver(it) } }
+        super.onDestroy()
+    }
 
     companion object {
         fun etkinMi(context: Context): Boolean {

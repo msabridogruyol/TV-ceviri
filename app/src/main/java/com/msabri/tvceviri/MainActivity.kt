@@ -130,6 +130,10 @@ class MainActivity : Activity() {
         // ---------------- SOL SÜTUN
         val sol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, dp(14), 0) }
         sol.addView(ustBaslik())
+        // Yeni sürüm varsa en üstte görünen güncelleme kartı
+        guncellemeKap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+        sol.addView(guncellemeKap)
+        Guncelleme.denetle(this) { yeni -> if (yeni != null) guncellemeGoster(yeni) }
 
         val durumKart = kart()
         durumCip = yazi("", 15f, 700, YAZI).apply { setPadding(dp(14), dp(6), dp(14), dp(6)) }
@@ -158,6 +162,9 @@ class MainActivity : Activity() {
             startActivity(Intent(this, Ps5Activity::class.java))
         }
         durumKart.addView(ps5Satir)
+        ayarSatiri(durumKart, "TV açılınca hazır (PS5)", { if (ayar.otomatikBaslat) "Açık" else "Kapalı" }) {
+            ayar.otomatikBaslat = !ayar.otomatikBaslat
+        }
         ps5Durum = yazi("", 12f, 500, SOLUK).apply { setPadding(dp(14), 0, 0, 0) }
         durumKart.addView(ps5Durum)
 
@@ -202,6 +209,8 @@ class MainActivity : Activity() {
             "Altyazı çevirisini açar/kapatır. Çeviri kapalıyken basınca uygulamayı açıp çeviriyi başlatır."))
         rKartTus.addView(tusAciklama(Color.rgb(34, 197, 94), "Yeşil tuş",
             "Ekrandaki tüm yazıları (menüler dahil) çevirip kendi yerlerinde gösterir. Tekrar basınca ya da 20 sn sonra kapanır."))
+        rKartTus.addView(tusAciklama(Color.rgb(59, 130, 246), "Mavi tuş",
+            "Son altyazıları (Türkçe + İngilizce) gösterir. Yanındaki QR'ı telefonla okutup yanlış çeviriyi düzeltebilirsiniz; TV bundan sonra öyle gösterir."))
         rKartTus.addView(tusAciklama(Color.rgb(234, 179, 8), "Sarı tuş",
             "Oyun seçer: Genel çeviri ya da GTA 5, MW2, Sims 4… Sarı/▲▼ ile değiştir, OK ile seç. Seçilen oyunun adları, terimleri ve çeviri hafızası kullanılır."))
         rKartTus.addView(yazi("Tuşları yukarıdaki satırlardan değiştirebilirsiniz. Kısayolun çalışması için bir kez 'Kısayolu etkinleştir' gerekir.",
@@ -353,6 +362,16 @@ class MainActivity : Activity() {
         sag.addView(gKart)
 
         val rKart = kart("Okuma ayarları")
+        ayarSatiri(rKart, "Altyazı yerini otomatik bul", { if (ayar.otomatikBolge) "Açık" else "Kapalı" }) {
+            ayar.otomatikBolge = !ayar.otomatikBolge
+        }
+        rKart.addView(eylemSatiri("Altyazı yerini yeniden öğren", "›") {
+            getSharedPreferences("bolge", MODE_PRIVATE).edit().clear().apply()
+            hataYazisi?.text = "Altyazı yeri, paketi olmayan oyunlarda ilk dakikalarda yeniden öğrenilecek."
+        })
+        ayarSatiri(rKart, "Konuşmacı renkleri", { if (ayar.konusmaciRenk) "Açık" else "Kapalı" }) {
+            ayar.konusmaciRenk = !ayar.konusmaciRenk
+        }
         ayarSatiri(rKart, "Bölge üst sınırı", { "%${ayar.bolgeUst}" }) { ayar.bolgeUst += it * 2 }
         ayarSatiri(rKart, "Bölge alt sınırı", { "%${ayar.bolgeAlt}" }) { ayar.bolgeAlt += it * 2 }
         ayarSatiri(rKart, "Bölge sol sınırı", { "%${ayar.bolgeSol}" }) { ayar.bolgeSol += it * 2 }
@@ -521,6 +540,31 @@ class MainActivity : Activity() {
         }
 
     private var oyunSatirlari: LinearLayout? = null
+    private var guncellemeKap: LinearLayout? = null
+
+    private fun guncellemeGoster(yeni: Long) {
+        val kap = guncellemeKap ?: return
+        kap.removeAllViews()
+        val k = kart("⬆ Yeni sürüm hazır")
+        k.addView(yazi("Derleme $yeni yayında (sizdeki: ${Guncelleme.mevcutSurum(this)}). Ayarlarınız ve PS5 eşleşmeniz korunur.",
+            12f, 500, SOLUK).apply { setPadding(dp(4), 0, 0, dp(6)) })
+        lateinit var satir: LinearLayout
+        satir = eylemSatiri("Şimdi güncelle", "İndir ve kur ›") {
+            val deger = satir.getChildAt(1) as TextView
+            if (!Guncelleme.izinVarMi(this)) {
+                hataYazisi?.text = "Açılan ekranda 'TV Çeviri' için izni açın, sonra geri dönüp tekrar 'Şimdi güncelle'ye basın."
+                return@eylemSatiri
+            }
+            if (CeviriService.calisiyor) runCatching {
+                startService(Intent(this, CeviriService::class.java).setAction(CeviriService.EYLEM_DURDUR))
+            }
+            deger.text = "İndiriliyor…"
+            Guncelleme.indirVeKur(this, { y -> deger.text = "%$y" }) { h -> deger.text = "Tekrar dene ›"; hataYazisi?.text = h }
+        }
+        k.addView(satir)
+        kap.addView(k)
+        kap.visibility = View.VISIBLE
+    }
 
     /** "Oyunlarım" satırlarını yeniden çizer (odak aynı satırda kalır). */
     private fun oyunlariCiz(odakId: String? = null) {
