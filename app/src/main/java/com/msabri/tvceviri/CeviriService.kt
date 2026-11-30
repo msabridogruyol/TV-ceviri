@@ -80,6 +80,11 @@ class CeviriService : Service() {
         @Volatile var duraklatildi = false
         /** Önbellekte "bu metin İngilizce değil, çevirme" işareti */
         private const val ATLA = "\u0000"
+        private val SIK_INGILIZCE = hashSetOf(
+            "the", "you", "to", "is", "and", "a", "of", "i", "it", "we", "your", "my", "me", "this", "that",
+            "in", "on", "for", "are", "be", "do", "don't", "i'm", "it's", "you're", "what", "get", "go", "have",
+            "with", "not", "can", "will", "just", "here", "there", "now", "out", "up", "all", "he", "she", "they"
+        )
     }
 
     private val ana = Handler(Looper.getMainLooper())
@@ -320,6 +325,7 @@ class CeviriService : Service() {
 
     private fun motorlariHazirla() {
         GenelPaket.hazirla(this)
+        if (ayar.cevrimici) CevrimiciCeviri.isit()
         tanima = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
         dilTanima = runCatching { LanguageIdentification.getClient() }.getOrNull()
         cevirmen = Translation.getClient(
@@ -491,20 +497,24 @@ class CeviriService : Service() {
     private fun rgbaSerit(img: android.media.Image): Bitmap {
         val plane = img.planes[0]
         val tamG = plane.rowStride / plane.pixelStride
+        val (ust, yukIstenen) = seritSinirlari()
+        // Yalnızca altyazı şeridinin satırlarını kopyala (eskiden tüm kare ~8 MB kopyalanıyordu)
+        val buf = plane.buffer
+        buf.rewind()
+        val yuk = minOf(yukIstenen, ((buf.capacity() - ust.toLong() * plane.rowStride) / plane.rowStride).toInt()).coerceAtLeast(16)
         var tam = tamBitmap
-        if (tam == null || tam.width != tamG || tam.height != yakalaY) {
+        if (tam == null || tam.width != tamG || tam.height != yuk) {
             tam?.recycle()
-            tam = Bitmap.createBitmap(tamG, yakalaY, Bitmap.Config.ARGB_8888)
+            tam = Bitmap.createBitmap(tamG, yuk, Bitmap.Config.ARGB_8888)
             tamBitmap = tam
         }
-        plane.buffer.rewind()
-        tam!!.copyPixelsFromBuffer(plane.buffer)
-        val (ust, yuk) = seritSinirlari()
+        buf.position(ust * plane.rowStride)
+        tam!!.copyPixelsFromBuffer(buf)
         val serit = seritBitmapi(yuk)
-        seritTuval!!.drawBitmap(tam, Rect(0, ust, yakalaG, ust + yuk), Rect(0, 0, yakalaG, yuk), null)
+        seritTuval!!.drawBitmap(tam, Rect(0, 0, yakalaG, yuk), Rect(0, 0, yakalaG, yuk), null)
         if (!sayfaKaresi) {
             val (sol, sag) = yatay()
-            val siyah = android.graphics.Paint().apply { color = android.graphics.Color.BLACK }
+            val siyah = siyahBoya
             if (sol > 0) seritTuval!!.drawRect(0f, 0f, sol.toFloat(), yuk.toFloat(), siyah)
             if (sag < yakalaG) seritTuval!!.drawRect(sag.toFloat(), 0f, yakalaG.toFloat(), yuk.toFloat(), siyah)
         }
@@ -520,6 +530,8 @@ class CeviriService : Service() {
     }
 
     private var griPiksel: IntArray? = null
+    private var yuvSatir: ByteArray? = null
+    private val siyahBoya = android.graphics.Paint().apply { color = android.graphics.Color.BLACK }
 
     /** PS5 (YUV) karesinden altyazı şeridi: yalnızca parlaklık (Y) kanalı, OCR için yeterli. */
     private fun yuvSerit(img: android.media.Image): Bitmap {
@@ -533,7 +545,7 @@ class CeviriService : Service() {
         val serit = seritBitmapi(yuk)
         var piksel = griPiksel
         if (piksel == null || piksel.size != yakalaG * yuk) { piksel = IntArray(yakalaG * yuk); griPiksel = piksel }
-        val satir = ByteArray(satirAdim)
+        val satir = yuvSatir?.takeIf { it.size >= satirAdim } ?: ByteArray(satirAdim).also { yuvSatir = it }
         val (solS, sagS) = yatay()
         for (j in 0 until yuk) {
             val kaynakSatir = (kirp.top + ust + j).coerceAtMost(kirp.bottom - 1)
@@ -977,7 +989,7 @@ class CeviriService : Service() {
             } else cevrimdisi()
         }
         val dt = dilTanima
-        if (dt == null) { cevirYap(); return }
+        if (dt == null || acikcaIngilizce(parca)) { cevirYap(); return }
         try {
             dt.identifyLanguage(parca)
                 .addOnSuccessListener { dil ->
@@ -992,6 +1004,14 @@ class CeviriService : Service() {
     }
 
     private fun turkceGibi(s: String): Boolean = s.any { it in "ğışĞİŞ" }
+
+    /** Yalnızca ASCII harfler ve sık İngilizce kelimeler: dil tanımaya (~20-60 ms) gerek yok. */
+    private fun acikcaIngilizce(s: String): Boolean {
+        if (s.any { it.code > 127 }) return false
+        val kelimeler = s.lowercase().split(Regex("[^a-z']+")).filter { it.isNotEmpty() }
+        if (kelimeler.size < 2) return false
+        return kelimeler.count { it in SIK_INGILIZCE } >= 1
+    }
 
     /** Kumanda kısayolu (kırmızı): altyazı okumayı durdur / devam ettir. */
     private fun acKapa() {
@@ -1020,43 +1040,91 @@ class CeviriService : Service() {
         ana.postDelayed({ if (sayfaIstek) { sayfaIstek = false; sayfaBitti("Ekran okunamadı, tekrar deneyin.") } }, 6000)
     }
 
+    /**
+     * Yerelde (internete gitmeden) bulunabilen çeviri: oyun sözlüğü, ad, genel sözlük, hazır cümle paketi,
+     * çeviri hafızası, önbellek. ATLA = çevrilmeyecek (zaten Türkçe), null = yerelde yok.
+     */
+    private fun yerelBul(parca: String): String? {
+        val profil = OyunProfili.bul(ayar.oyunId)
+        profil.sozlukteBul(parca)?.let { return it }
+        IsimKoruma.tamAd(parca, profil)?.let { return it }
+        OyunSozlugu.bul(parca)?.let { return it }
+        GenelPaket.bul(parca)?.let { return it }
+        bellek().bul(sadelestir(parca))?.let { return it }
+        onbellek.get("p:" + sadelestir(parca))?.let { return it }
+        if (turkceGibi(parca)) return ATLA
+        return null
+    }
+
     private fun sayfaSonucu(satirlar: List<Pair<String, android.graphics.Rect>>) {
         if (!calisiyor || !sayfaGosteriliyor) return
         if (satirlar.isEmpty()) { sayfaBitti("Ekranda çevrilecek yazı bulunamadı."); return }
         val nesil = ++ceviriNesli
         val sonuclar = arrayOfNulls<String>(satirlar.size)
-        var biten = 0
+
+        fun ciz() {
+            if (nesil != ceviriNesli || !sayfaGosteriliyor) return
+            val sx = ekranG.toFloat() / yakalaG
+            val sy = ekranY.toFloat() / yakalaY
+            val etiketler = satirlar.indices.mapNotNull { j ->
+                val tr2 = sonuclar[j]?.takeIf { it != ATLA && !it.equals(satirlar[j].first, ignoreCase = true) }
+                    ?: return@mapNotNull null
+                val r = satirlar[j].second
+                MenuKatman.Etiket(
+                    (r.left * sx).toInt(), (r.top * sy).toInt(),
+                    (r.width() * sx).toInt(), (r.bottom * sy).toInt(), tr2
+                )
+            }
+            if (etiketler.isEmpty()) { sayfaBitti("Ekrandaki yazılar zaten Türkçe ya da çevrilecek yazı yok."); return }
+            katman?.gizle()
+            yerinde?.gizle()
+            try {
+                val k = sayfaKatman ?: MenuKatman(this, ustuneKoy = ps5Modu).also { sayfaKatman = it }
+                k.goster(etiketler)
+            } catch (e: Throwable) {
+                Uygulama.hataKaydet(this, "Sayfa çevirisi gösterilemedi", e)
+                sayfaBitti("Sayfa çevirisi gösterilemedi.")
+                return
+            }
+            ana.removeCallbacks(sayfaKapat)
+            ana.postDelayed(sayfaKapat, SAYFA_SURESI_MS)
+        }
+
+        // 1) Yerelde bulunanlar anında
+        val kalan = ArrayList<Int>()
         satirlar.forEachIndexed { i, (yazi, _) ->
-            tekCevir(yazi) { tr ->
-                sonuclar[i] = tr?.takeIf { !it.equals(yazi, ignoreCase = true) }
-                biten++
-                if (biten == satirlar.size && nesil == ceviriNesli && sayfaGosteriliyor) {
-                    val sx = ekranG.toFloat() / yakalaG
-                    val sy = ekranY.toFloat() / yakalaY
-                    val etiketler = satirlar.indices.mapNotNull { j ->
-                        val tr2 = sonuclar[j] ?: return@mapNotNull null
-                        val r = satirlar[j].second
-                        MenuKatman.Etiket(
-                            (r.left * sx).toInt(), (r.top * sy).toInt(),
-                            (r.width() * sx).toInt(), (r.bottom * sy).toInt(), tr2
-                        )
-                    }
-                    if (etiketler.isEmpty()) { sayfaBitti("Ekrandaki yazılar zaten Türkçe ya da çevrilecek yazı yok."); return@tekCevir }
-                    katman?.gizle()
-                    yerinde?.gizle()
-                    try {
-                        val k = sayfaKatman ?: MenuKatman(this, ustuneKoy = ps5Modu).also { sayfaKatman = it }
-                        k.goster(etiketler)
-                    } catch (e: Throwable) {
-                        Uygulama.hataKaydet(this, "Sayfa çevirisi gösterilemedi", e)
-                        sayfaBitti("Sayfa çevirisi gösterilemedi.")
-                        return@tekCevir
-                    }
-                    ana.removeCallbacks(sayfaKapat)
-                    ana.postDelayed(sayfaKapat, SAYFA_SURESI_MS)
+            val y = yerelBul(yazi)
+            if (y == null) kalan.add(i) else sonuclar[i] = y
+        }
+        if (kalan.isEmpty()) { ciz(); return }
+
+        // 3) Yedek: satır satır (her biri kendi zincirinden)
+        fun tekTek() {
+            var biten = 0
+            kalan.forEach { i ->
+                tekCevir(satirlar[i].first) { tr ->
+                    sonuclar[i] = tr
+                    biten++
+                    if (biten == kalan.size) ciz()
                 }
             }
         }
+
+        // 2) Kalanlar TEK istekte (menüde 20-40 satır sırayla beklemesin)
+        if (kalan.size >= 2 && ayar.cevrimici && CevrimiciCeviri.kullanilabilir) {
+            CevrimiciCeviri.cevirToplu(kalan.map { Argo.duzelt(cumleDuzenle(satirlar[it].first)) }) { liste ->
+                if (nesil != ceviriNesli || !sayfaGosteriliyor) return@cevirToplu
+                if (liste == null) { tekTek(); return@cevirToplu }
+                kalan.forEachIndexed { k, i ->
+                    val tr = liste[k]
+                    sonuclar[i] = tr
+                    val anahtar = sadelestir(satirlar[i].first)
+                    onbellek.put("p:$anahtar", tr)
+                    if (anahtar.length >= 4) bellek().ekle(anahtar, tr, yapayZeka = false)
+                }
+                ciz()
+            }
+        } else tekTek()
     }
 
     private fun sayfaBitti(mesaj: String) {

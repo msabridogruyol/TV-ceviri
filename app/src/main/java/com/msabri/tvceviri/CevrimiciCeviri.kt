@@ -15,7 +15,7 @@ import java.util.concurrent.Executors
  * bir süre hiç denenmez (her altyazıda boşuna beklenmesin).
  */
 object CevrimiciCeviri {
-    private val havuz = Executors.newFixedThreadPool(3)
+    private val havuz = Executors.newFixedThreadPool(4)
     private val ana = Handler(Looper.getMainLooper())
     @Volatile private var hataSayisi = 0
     @Volatile private var bekleBitis = 0L
@@ -40,7 +40,29 @@ object CevrimiciCeviri {
         }
     }
 
-    private fun istek(metin: String): String? {
+    /**
+     * Birden çok satırı TEK istekte çevirir (yeşil tuş: menüde 20-40 satır tek tek gönderilince sırada bekliyordu).
+     * Satır sayısı tutmazsa null döner; çağıran taraf satır satır çeviriye düşer.
+     */
+    fun cevirToplu(satirlar: List<String>, sonuc: (List<String>?) -> Unit) {
+        havuz.execute {
+            val liste = try {
+                istekHam(satirlar.joinToString("\n"))
+                    ?.split('\n')?.map { it.trim() }?.filter { it.isNotEmpty() }
+                    ?.takeIf { it.size == satirlar.size }
+            } catch (e: Throwable) { null }
+            ana.post { sonuc(liste) }
+        }
+    }
+
+    /** Servis başlarken bağlantıyı önceden kur (ilk altyazıda TLS el sıkışması beklenmesin). */
+    fun isit() {
+        havuz.execute { runCatching { istekHam("ok") } }
+    }
+
+    private fun istek(metin: String): String? = istekHam(metin)?.trim()?.ifEmpty { null }
+
+    private fun istekHam(metin: String): String? {
         val url = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=tr&dt=t&q=" +
             URLEncoder.encode(metin, "UTF-8")
         val b = (URL(url).openConnection() as HttpURLConnection).apply {
@@ -48,18 +70,20 @@ object CevrimiciCeviri {
             readTimeout = 2500
             setRequestProperty("User-Agent", "Mozilla/5.0")
         }
-        try {
-            if (b.responseCode != 200) return null
-            val govde = b.inputStream.bufferedReader(Charsets.UTF_8).readText()
-            val parcalar = JSONArray(govde).getJSONArray(0)
-            val sb = StringBuilder()
-            for (i in 0 until parcalar.length()) {
-                val p = parcalar.optJSONArray(i) ?: continue
-                sb.append(p.optString(0, ""))
-            }
-            return sb.toString().trim().ifEmpty { null }
-        } finally {
-            b.disconnect()
+        // disconnect() ÇAĞRILMAZ: akışı sonuna kadar okuyup kapatmak bağlantıyı yeniden kullanılabilir bırakır
+        // (keep-alive). Böylece her altyazıda yeniden TLS bağlantısı kurulmaz.
+        val kod = b.responseCode
+        if (kod != 200) {
+            runCatching { b.errorStream?.use { it.readBytes() } }
+            return null
         }
+        val govde = b.inputStream.use { it.bufferedReader(Charsets.UTF_8).readText() }
+        val parcalar = JSONArray(govde).getJSONArray(0)
+        val sb = StringBuilder()
+        for (i in 0 until parcalar.length()) {
+            val p = parcalar.optJSONArray(i) ?: continue
+            sb.append(p.optString(0, ""))
+        }
+        return sb.toString().ifBlank { null }
     }
 }
